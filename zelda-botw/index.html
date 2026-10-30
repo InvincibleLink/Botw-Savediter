@@ -87,7 +87,7 @@
                         class="tab-icon weapons"></i></button>
                 <button id="tab-button-bows" title="弓箭" class="tab-button" onclick="showTab('bows')"><i
                         class="tab-icon bows"></i></button>
-                <button id="tab-button-shields" title="盾" class="tab-button" onclick="showTab('shields')"><i
+                <button id="tab-button-shields" title="盾牌" class="tab-button" onclick="showTab('shields')"><i
                         class="tab-icon shields"></i></button>
                 <button id="tab-button-clothes" title="防具" class="tab-button" onclick="showTab('clothes')"><i
                         class="tab-icon clothes"></i></button>
@@ -300,40 +300,52 @@
         </div>
     </div>
     <!-- 选项卡：武器 -->
-    <div id="tab-weapons">
+    <div id="tab-weapons" class="equipment-tab">
         <h3>武器</h3>
-        <div id="container-weapons"></div>
+        <div class="equipment-list">
+            <div class="item-list-header"><span>图标</span><span>武器名称</span><span>修饰词条 / 修饰值</span><span>耐久度</span><span>操作</span></div>
+            <div id="container-weapons"></div>
+        </div>
     </div>
     <!-- 选项卡：弓箭 -->
-    <div id="tab-bows">
+    <div id="tab-bows" class="equipment-tab">
         <h3>弓箭</h3>
-        <div id="container-bows"></div>
+        <div class="equipment-list">
+            <div class="item-list-header"><span>图标</span><span>弓箭名称</span><span>修饰词条 / 修饰值</span><span>耐久度 / 数量</span><span>操作</span></div>
+            <div id="container-bows"></div>
+        </div>
     </div>
     <!-- 选项卡：盾 -->
-    <div id="tab-shields">
-        <h3>盾</h3>
-        <div id="container-shields"></div>
+    <div id="tab-shields" class="equipment-tab">
+        <h3>盾牌</h3>
+        <div class="equipment-list">
+            <div class="item-list-header"><span>图标</span><span>盾牌名称</span><span>修饰词条 / 修饰值</span><span>耐久度</span><span>操作</span></div>
+            <div id="container-shields"></div>
+        </div>
     </div>
     <!-- 选项卡：防具 -->
-    <div id="tab-clothes">
+    <div id="tab-clothes" class="inventory-tab">
         <h3>防具</h3>
-        <div id="container-clothes"></div>
+        <div class="inventory-list"><div id="container-clothes"></div></div>
     </div>
     <!-- 选项卡：材料 -->
-    <div id="tab-materials">
+    <div id="tab-materials" class="inventory-tab">
         <h3>材料</h3>
-        <div id="container-materials"></div>
+        <div class="inventory-list"><div id="container-materials"></div></div>
     </div>
     <!-- 选项卡：料理 -->
-    <div id="tab-food">
+    <div id="tab-food" class="inventory-tab">
         <h3>料理</h3>
-        <div id="container-food"></div>
-        <span class="tips row">tips: 修改&添加的料理无法恢复 "心心" 和 "耐力"，属性是随机的，也无法显示食谱。所以不建议修改此项目。</span>
+        <div class="inventory-list">
+            <div class="item-list-header"><span>图标</span><span>料理名称</span><span>食材（最多5个）</span><span>数量</span><span>操作</span></div>
+            <div id="container-food"></div>
+        </div>
+        <span class="tips row">食材图标显示当前料理记录的材料；未记录时显示“无食材信息”。</span>
     </div>
     <!-- 选项卡：重要物品 -->
-    <div id="tab-other">
+    <div id="tab-other" class="numbered-tab">
         <h3>重要物品</h3>
-        <div id="container-other"></div>
+        <div class="inventory-list"><div id="container-other"></div></div>
     </div>
     <!-- 添加物品按钮 -->
     <div id="add-item-button" class="text-center" style="margin-top: 15px;">

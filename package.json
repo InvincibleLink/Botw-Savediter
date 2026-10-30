@@ -4,6 +4,7 @@
   "description": "塞尔达传说：旷野之息 游戏存档修改器",
   "main": "main.js",
   "scripts": {
+    "test": "node test/editor-regression.cjs",
     "start": "node_modules/.bin/electron-packager start",
     "package": "node_modules/.bin/electron-packager package",
     "make": "node_modules/.bin/electron-packager make",

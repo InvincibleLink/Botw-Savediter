@@ -5,7 +5,7 @@
 	translate by RainForest 2023
 	除了提示框汉化以外，我还做了不通信息的颜色区分，现在可以用 msgnb 来修改数字颜色为蓝色，msgnm 修改文字颜色为橙色。
 */
-var currentEditingItem=0;
+var currentEditingItem=null;
 
 SavegameEditor={
 	Name:'The legend of Zelda: Breath of the wild',
@@ -18,6 +18,9 @@ SavegameEditor={
 		MAX_ITEMS:420,
 		STRING_SIZE:0x20,
 		STRING64_SIZE:0x80,
+		DELETABLE_CATEGORIES:['weapons','bows','shields','clothes','materials','food'],
+		COPYABLE_CATEGORIES:['weapons','bows','shields'],
+		ARROW_IDS:['NormalArrow','FireArrow','IceArrow','ElectricArrow','BombArrow_A','AncientArrow'],
 
 		//缺少版本：1.1.1、1.1.2 和 1.4.1
 		VERSION:				['v1.0', 'v1.1', 'v1.2', 'v1.3', 'v1.3.1', 'Kiosk', 'v1.3.3','v1.3.4', 'v1.4',  'v1.5',  'v1.5*',  'v1.6',  'v1.6*', 'v1.6**','v1.6***'],
@@ -32,12 +35,14 @@ SavegameEditor={
 		0x0bee9e46, 'MAP',
 		0x0cbf052a, 'FLAGS_BOW',
 		0x1e3fd294, 'FLAGSV_BOW',
+		0x22a510d1, 'COOK_MATERIAL2',
 		0x23149bf8, 'RUPEES',
 		0x2906f327, 'MAX_HEARTS',
 		0x333aa6e5, 'HORSE_SADDLES',
 		0x3adff047, 'MAX_STAMINA',
 		0x441b7231, 'DEFEATED_MOLDUGA_COUNTER',
 		0x54679940, 'DEFEATED_HINOX_COUNTER',
+		0x55a22047, 'COOK_MATERIAL3',
 		0x57ee221d, 'FLAGS_WEAPON',
 		0x5f283289, 'ITEMS',
 		0x6150c6be, 'HORSE_REINS',
@@ -46,6 +51,8 @@ SavegameEditor={
 		0x6a09fc59, 'ITEMS_QUANTITY',
 		0x73c29681, 'PLAYTIME',
 		0x7b74e117, 'HORSE_NAMES',
+		0x824892be, 'ITEMS_EQUIPPED',
+		0x88929993, 'COOK_EFFECT1',
 		0x8a94e07a, 'KOROK_SEED_COUNTER',
 		0x9383490e, 'MapApp_MapIconNo',
 		0x97f925c3, 'RELIC_GERUDO',
@@ -53,15 +60,19 @@ SavegameEditor={
 		0x9c6cfd3f, 'HORSE_MANES',
 		0xa40ba103, 'PLAYER_POSITION',
 		0xa6d926bc, 'FLAGSV_WEAPON',
+		0xbbac416b, 'COOK_MATERIAL1',
 		0xc247b696, 'HORSE_TYPES',
 		0xc5238d2b, 'FLAGS_SHIELD',
 		0xc9328299, 'MOTORCYCLE', /* IsGet_Obj_Motorcycle */
+		0xcbc6b5e4, 'COOK_MATERIAL4',
+		0xccab71fd, 'COOK_MATERIAL0',
 		0xce7afed3, 'MONS',
 		0xd913b769, 'MAPTYPE',
 		0xe1a0ca54, 'HORSE_BONDS', /* max=0x3f80 */
 		0xea9def3f, 'MapApp_MapIconPos',
 		0xf1cf4807, 'RELIC_GORON',
-		0xfda0cde4, 'RELIC_RITO'
+		0xfda0cde4, 'RELIC_RITO',
+		0xff95a905, 'COOK_EFFECT0'
 	],
 
 	/* Document utils */
@@ -205,6 +216,13 @@ SavegameEditor={
 		return '<span style="color:red">'+itemId+'</span>'
 	},
 	_getItemCategory:function(itemId){
+		/* Equipment IDs remain classifiable even when a translation is missing. */
+		if(/^Weapon_(Sword|Lsword|Spear)_/.test(itemId))
+			return 'weapons';
+		if(/^Weapon_Bow_/.test(itemId))
+			return 'bows';
+		if(/^Weapon_Shield_/.test(itemId))
+			return 'shields';
 		for(var i=0; i<BOTW_Data.Translations.length; i++)
 			if(BOTW_Data.Translations[i].items[itemId])
 				return BOTW_Data.Translations[i].id;
@@ -237,14 +255,14 @@ SavegameEditor={
 	},
 	_getItemMaximumQuantity:function(itemId){
 		var cat=this._getItemCategory(itemId);
-		if(itemId.endsWith('Arrow') || itemId.endsWith('Arrow_A') || cat==='materials' || cat==='food'){
+		if(this.Constants.ARROW_IDS.indexOf(itemId)>=0){
+			return 0xffffffff;
+		}else if(cat==='materials' || cat==='food'){
 			return 999;
 		}else if(cat==='weapons' || cat==='bows' || cat==='shields'){
 			return 6553500;
-		}else if(itemId==='Obj_DungeonClearSeal'){
-			return 120
-		}else if(itemId==='Obj_KorokNuts'){
-			return 900
+		}else if(itemId==='Obj_DungeonClearSeal' || itemId==='Obj_KorokNuts'){
+			return 999;
 		}else{
 			return 0xffffffff;
 		}
@@ -255,9 +273,303 @@ SavegameEditor={
 	_getItemRow:function(i){
 		return getField('number-item'+i).parentElement.parentElement
 	},
+	_isEquipment:function(itemId){
+		return /^Weapon_(Sword|Lsword|Spear|Bow|Shield)_/.test(itemId);
+	},
+	_getItemModifierIndex:function(itemNumber, category){
+		var index=0;
+		for(var i=0; i<itemNumber; i++){
+			var itemId=this._loadItemName(i);
+			if(this._isEquipment(itemId) && this._getItemCategory(itemId)===category)
+				index++;
+		}
+		return index;
+	},
+	_getModifierCapacity:function(category){
+		return this._getArrayRecordCount(this._getModifierOffset1(category));
+	},
+	_getArrayRecordCount:function(offset){
+		if(typeof offset!=='number')
+			return 0;
+		var hash=tempFile.readU32(offset-4);
+		var count=0;
+		while(offset+count*8+4<=tempFile.fileSize && tempFile.readU32(offset-4+count*8)===hash)
+			count++;
+		return count;
+	},
+	_getCookingArrays:function(){
+		return [
+			{offset:this.Offsets.COOK_EFFECT0, records:2, empty:[0xbf800000,0]},
+			{offset:this.Offsets.COOK_EFFECT1, records:2, empty:[0,0]},
+			{offset:this.Offsets.COOK_MATERIAL0, records:16},
+			{offset:this.Offsets.COOK_MATERIAL1, records:16},
+			{offset:this.Offsets.COOK_MATERIAL2, records:16},
+			{offset:this.Offsets.COOK_MATERIAL3, records:16},
+			{offset:this.Offsets.COOK_MATERIAL4, records:16}
+		];
+	},
+	_getFoodItemIndex:function(i){
+		var index=0;
+		for(var j=0; j<i; j++){
+			if(this._getItemCategory(this._loadItemName(j))==='food')
+				index++;
+		}
+		return index;
+	},
+	_removeCookingSlot:function(index){
+		var arrays=this._getCookingArrays();
+		for(var a=0; a<arrays.length; a++){
+			var data=arrays[a];
+			var capacity=Math.floor(this._getArrayRecordCount(data.offset)/data.records);
+			if(index>=capacity)
+				continue;
+			for(var slot=index; slot<capacity-1; slot++){
+				for(var r=0; r<data.records; r++)
+					tempFile.writeU32(data.offset+(slot*data.records+r)*8, tempFile.readU32(data.offset+((slot+1)*data.records+r)*8));
+			}
+			for(var r=0; r<data.records; r++)
+				tempFile.writeU32(data.offset+((capacity-1)*data.records+r)*8, data.empty?data.empty[r]:0);
+		}
+	},
+	_clearCookingSlot:function(index){
+		var arrays=this._getCookingArrays();
+		for(var a=0; a<arrays.length; a++){
+			var data=arrays[a];
+			if(index>=Math.floor(this._getArrayRecordCount(data.offset)/data.records))
+				continue;
+			for(var r=0; r<data.records; r++)
+				tempFile.writeU32(data.offset+(index*data.records+r)*8, data.empty?data.empty[r]:0);
+		}
+	},
+	_getFoodIngredients:function(i){
+		if(this._getItemCategory(this._loadItemName(i))!=='food')
+			return [];
+		var foodIndex=this._getFoodItemIndex(i);
+		var ingredients=[];
+		for(var slot=0; slot<5; slot++){
+			var offset=this.Offsets['COOK_MATERIAL'+slot];
+			if(this._getArrayRecordCount(offset)<(foodIndex+1)*16)
+				continue;
+			var itemId=this._readString64(offset, foodIndex);
+			if(itemId && itemId!=='_none')
+				ingredients.push({id:itemId, slot:slot});
+		}
+		return ingredients;
+	},
+	_renderFoodIngredients:function(i, itemRow){
+		var r=itemRow || this._getRowFromItemNumber(i);
+		var cell=r.children[2];
+		if(this._getItemCategory(this._loadItemName(i))!=='food'){
+			cell.classList.remove('food-ingredients');
+			cell.removeAttribute('aria-label');
+			return;
+		}
+		cell.innerHTML='';
+		cell.classList.add('food-ingredients');
+		cell.setAttribute('aria-label', '料理食材');
+		var ingredients=this._getFoodIngredients(i);
+		for(var j=0; j<ingredients.length; j++){
+			var ingredient=ingredients[j];
+			var icon=document.createElement('span');
+			icon.className='ingredient-icon';
+			icon.dataset.itemId=ingredient.id;
+			icon.dataset.slot=ingredient.slot;
+			var name=document.createElement('span');
+			name.innerHTML=this._getItemTranslation(ingredient.id);
+			icon.title=name.textContent;
+			var img=new Image();
+			img.alt=name.textContent;
+			BOTW_Icons.setIcon(img, ingredient.id);
+			icon.appendChild(img);
+			cell.appendChild(icon);
+		}
+		if(!ingredients.length){
+			var empty=document.createElement('span');
+			empty.className='food-ingredients-empty';
+			empty.textContent='无食材信息';
+			cell.appendChild(empty);
+		}
+	},
+	_getMaterialTypeKey:function(itemId){
+		var materials=BOTW_Data.Translations.find(function(group){return group.id==='materials'}).items;
+		var base=itemId.replace(/_00$/, '');
+		if(materials[base])
+			itemId=base;
+		return itemId.replace(/^Item_MushroomGet_/, 'Item_Mushroom_')
+			.replace(/^Item_Plant_/, 'Item_PlantGet_')
+			.replace(/^Item_InsectGet_/, 'Animal_Insect_')
+			.replace(/^Item_Enemy_Put_57$/, 'Item_Enemy_57');
+	},
+	_getUsedMaterialTypes:function(){
+		var used={};
+		for(var j=0; j<this.Constants.MAX_ITEMS; j++){
+			var itemId=this._loadItemName(j);
+			if(!itemId)
+				break;
+			if(this._getItemCategory(itemId)==='materials')
+				used[this._getMaterialTypeKey(itemId)]=true;
+		}
+		return used;
+	},
+	_getAvailableMaterialIds:function(i, used){
+		var currentId=i>=0?this._loadItemName(i):'';
+		used=used || this._getUsedMaterialTypes();
+		var materials=BOTW_Data.Translations.find(function(group){return group.id==='materials'}).items;
+		var currentKey=this._getMaterialTypeKey(currentId);
+		var seen={};
+		var available=[];
+		for(var id in materials){
+			var key=this._getMaterialTypeKey(id);
+			if(seen[key])
+				continue;
+			seen[key]=true;
+			if(key===currentKey)
+				available.push(currentId);
+			else if(!used[key])
+				available.push(materials[key]?key:id);
+		}
+		return available;
+	},
+	_updateMaterialSelector:function(i, itemRow){
+		var r=itemRow || this._getRowFromItemNumber(i);
+		var isMaterial=this._getItemCategory(this._loadItemName(i))==='materials';
+		var name=r.querySelector('.item-name');
+		var materialSelect=r.querySelector('.material-type');
+		name.hidden=isMaterial;
+		if(!isMaterial){
+			if(materialSelect)
+				materialSelect.remove();
+			return;
+		}
+		if(!materialSelect){
+			materialSelect=document.createElement('select');
+			materialSelect.className='material-type';
+			materialSelect.dataset.itemIndex=i;
+			materialSelect.setAttribute('aria-label', '修改材料类型 #'+i);
+			materialSelect.addEventListener('change', function(){SavegameEditor.editItem2(Number(this.dataset.itemIndex), this.value)}, false);
+			r.children[1].appendChild(materialSelect);
+		}
+	},
+	_refreshMaterialSelectors:function(){
+		var materials=BOTW_Data.Translations.find(function(group){return group.id==='materials'}).items;
+		var used=this._getUsedMaterialTypes();
+		var selectors=document.querySelectorAll('.material-type');
+		for(var j=0; j<selectors.length; j++){
+			var selector=selectors[j];
+			var i=Number(selector.dataset.itemIndex);
+			var currentId=this._loadItemName(i);
+			var available=this._getAvailableMaterialIds(i, used);
+			selector.innerHTML='';
+			for(var n=0; n<available.length; n++){
+				var option=document.createElement('option');
+				option.value=available[n];
+				option.textContent=materials[available[n]];
+				selector.appendChild(option);
+			}
+			selector.value=currentId;
+		}
+	},
+	_filterSharedMaterialOptions:function(i){
+		var available=this._getAvailableMaterialIds(i);
+		var options=this.selectItem.categories.materials.children;
+		for(var j=0; j<options.length; j++)
+			options[j].disabled=available.indexOf(options[j].value)===-1;
+	},
+	_rememberModifierValue:function(category, value){
+		value=Number(value)>>>0;
+		if(!this._modifierExtras)
+			this._modifierExtras={weapons:[],bows:[],shields:[]};
+		var extras=this._modifierExtras[category];
+		if(!extras || BOTW_Data.MODIFIERS.some(function(option){return (Number(option.value)>>>0)===value}) || extras.some(function(option){return option.value===value}))
+			return;
+		var option={value:value, name:'未知 '+this._toHexInt(value)};
+		extras.push(option);
+		/* Share with existing controls without replacing their nodes or selections. */
+		var selectors=document.querySelectorAll('#container-'+category+' select[id^="select-modifier-"]');
+		for(var j=0; j<selectors.length; j++){
+			var selector=selectors[j];
+			if(Array.from(selector.options).some(function(item){return Number(item.value)===value}))
+				continue;
+			var element=document.createElement('option');
+			element.value=value;
+			element.textContent=option.name;
+			selector.appendChild(element);
+		}
+	},
+	_collectModifierOptions:function(){
+		this._modifierExtras={weapons:[],bows:[],shields:[]};
+		var indices={weapons:0,bows:0,shields:0};
+		var capacities={weapons:this._getModifierCapacity('weapons'),bows:this._getModifierCapacity('bows'),shields:this._getModifierCapacity('shields')};
+		for(var i=0; i<this.Constants.MAX_ITEMS; i++){
+			var itemId=this._loadItemName(i);
+			if(!itemId)
+				break;
+			if(!this._isEquipment(itemId))
+				continue;
+			var category=this._getItemCategory(itemId);
+			var index=indices[category]++;
+			if(index<capacities[category])
+				this._rememberModifierValue(category, tempFile.readU32(this._getModifierOffset1(category)+index*8));
+		}
+	},
+	_getModifierOptions:function(category, currentValue){
+		this._rememberModifierValue(category, currentValue);
+		return BOTW_Data.MODIFIERS.map(function(option){return {value:Number(option.value)>>>0, name:option.name}}).concat(this._modifierExtras[category] || []);
+	},
+	_appendItemModifiers:function(i, modifier, modifierValue){
+		var itemId=this._loadItemName(i);
+		if(!this._isEquipment(itemId))
+			return;
+		var category=this._getItemCategory(itemId);
+		var index=this._getItemModifierIndex(i, category);
+		if(typeof modifier==='undefined'){
+			var hasSlot=index<this._getModifierCapacity(category);
+			modifier=hasSlot?tempFile.readU32(this._getModifierOffset1(category)+index*8):0;
+			modifierValue=hasSlot?tempFile.readU32(this._getModifierOffset2(category)+index*8):0;
+		}
+		var additional=this._getRowFromItemNumber(i).children[2];
+		additional.innerHTML='';
+		var modifierSelect=select('modifier-'+category+'-'+i, this._getModifierOptions(category, modifier));
+		modifierSelect.value=modifier;
+		additional.appendChild(modifierSelect);
+		additional.appendChild(inputNumber('modifier-'+category+'-value-'+i, 0, 0xffffffff, modifierValue));
+	},
+	_updateItemDeleteButton:function(i, itemRow){
+		var r=itemRow || this._getRowFromItemNumber(i);
+		var actions=r.querySelector('.item-actions');
+		var category=this._getItemCategory(this._loadItemName(i));
+		if(this.Constants.DELETABLE_CATEGORIES.indexOf(category)===-1){
+			if(actions)
+				actions.remove();
+			return;
+		}
+		var deleteButton=actions && actions.querySelector('.item-delete');
+		if(!actions){
+			actions=document.createElement('div');
+			actions.className='item-actions';
+			deleteButton=button('删除', 'item-delete', function(){SavegameEditor.removeItem(Number(this.closest('.row-items').dataset.itemIndex))});
+			deleteButton.type='button';
+			actions.appendChild(deleteButton);
+			r.appendChild(actions);
+		}
+		var itemLabel=r.querySelector('.item-name').textContent+' #'+i;
+		deleteButton.setAttribute('aria-label', '删除'+itemLabel);
+		var copyButton=actions.querySelector('.item-copy');
+		if(this.Constants.COPYABLE_CATEGORIES.indexOf(category)>=0){
+			if(!copyButton){
+				copyButton=button('复制', 'item-copy', function(){SavegameEditor.copyItem(Number(this.closest('.row-items').dataset.itemIndex))});
+				copyButton.type='button';
+				actions.insertBefore(copyButton, deleteButton);
+			}
+			copyButton.setAttribute('aria-label', '复制'+itemLabel);
+		}else if(copyButton){
+			copyButton.remove();
+		}
+	},
 	_createItemRow:function(i,itemCat){
 		var itemNameId=this._loadItemName(i);
-		var itemVal=itemCat===false?1:tempFile.readU32(this._getItemQuantityOffset(i));
+		var isClothes=this._getItemCategory(itemNameId)==='clothes';
+		var itemVal=itemCat===false?(isClothes?0:1):tempFile.readU32(this._getItemQuantityOffset(i));
 
 		var img=new Image();
 		img.id='icon'+i;
@@ -276,14 +588,14 @@ SavegameEditor={
 		span.id='item-name'+i;
 		span.innerHTML=this._getItemTranslation(itemNameId);
 		span.addEventListener('click', function(){
-			SavegameEditor.editItem(i);
+			SavegameEditor.editItem(Number(this.closest('.row-items').dataset.itemIndex));
 		}, false);
 
 
 		var input;
-		if(itemCat && itemCat==='clothes'){
+		if(isClothes){
 			input=select('item'+i, BOTW_Data.DYE_COLORS, function(){
-				BOTW_Icons.setIcon(img, SavegameEditor._loadItemName(i), parseInt(this.value));
+				BOTW_Icons.setIcon(img, SavegameEditor._loadItemName(Number(this.closest('.row-items').dataset.itemIndex)), parseInt(this.value));
 			});
 			input.value=itemVal;
 
@@ -300,47 +612,161 @@ SavegameEditor={
 			input
 		);
 		r.className+=' row-items';
+		r.dataset.itemIndex=i;
 		r.children[1].appendChild(itemNumber);
+		this._updateMaterialSelector(i, r);
+		this._renderFoodIngredients(i, r);
+		this._updateItemDeleteButton(i, r);
 		return r;
 	},
 
+	_reindexItemRow:function(itemRow, i){
+		itemRow.dataset.itemIndex=i;
+		var elements=itemRow.querySelectorAll('[id]');
+		for(var j=0; j<elements.length; j++){
+			if(/^(icon|item-name|number-item|select-item|select-modifier-|number-modifier-)/.test(elements[j].id))
+				elements[j].id=elements[j].id.replace(/\d+$/, String(i));
+		}
+		itemRow.querySelector('.item-number').textContent='#'+i;
+		var materialSelect=itemRow.querySelector('.material-type');
+		if(materialSelect){
+			materialSelect.dataset.itemIndex=i;
+			materialSelect.setAttribute('aria-label', '修改材料类型 #'+i);
+		}
+		this._updateItemDeleteButton(i, itemRow);
+	},
+	removeItem:function(i){
+		i=Number(i);
+		if(!Number.isInteger(i) || i<0 || i>=this.Constants.MAX_ITEMS)
+			return;
+		this._finishEditingItem();
+		var itemId=this._loadItemName(i);
+		var category=this._getItemCategory(itemId);
+		if(this.Constants.DELETABLE_CATEGORIES.indexOf(category)===-1 || !document.getElementById('icon'+i))
+			return;
+
+		/* Keep current form edits before compacting the save's separate arrays. */
+		var scrollX=window.scrollX;
+		var scrollY=window.scrollY;
+		var deletedRow=this._getRowFromItemNumber(i);
+		var rows=Array.from(document.querySelectorAll('.row-items[data-item-index]')).sort(function(a,b){return Number(a.dataset.itemIndex)-Number(b.dataset.itemIndex)});
+		this.save();
+		if(category==='food')
+			this._removeCookingSlot(this._getFoodItemIndex(i));
+		if(this._isEquipment(itemId)){
+			var modifierIndex=this._getItemModifierIndex(i, category);
+			var capacity=this._getModifierCapacity(category);
+			var modifierOffsets=[this._getModifierOffset1(category),this._getModifierOffset2(category)];
+			for(var m=0; m<modifierOffsets.length; m++){
+				for(var j=modifierIndex; j<capacity-1; j++)
+					tempFile.writeU32(modifierOffsets[m]+j*8, tempFile.readU32(modifierOffsets[m]+(j+1)*8));
+				if(modifierIndex<capacity)
+					tempFile.writeU32(modifierOffsets[m]+(capacity-1)*8, 0);
+			}
+		}
+
+		var count=document.querySelectorAll('.item-number').length;
+		var valueOffsets=[this.Offsets.ITEMS_QUANTITY,this.Offsets.ITEMS_EQUIPPED];
+		for(var j=i; j<count-1; j++){
+			this._writeItemName(j, this._loadItemName(j+1));
+			for(var v=0; v<valueOffsets.length; v++){
+				if(typeof valueOffsets[v]==='number')
+					tempFile.writeU32(valueOffsets[v]+j*8, tempFile.readU32(valueOffsets[v]+(j+1)*8));
+			}
+		}
+		this._writeItemName(count-1, '');
+		for(var v=0; v<valueOffsets.length; v++){
+			if(typeof valueOffsets[v]==='number')
+				tempFile.writeU32(valueOffsets[v]+(count-1)*8, 0);
+		}
+		deletedRow.remove();
+		for(var j=0; j<rows.length; j++){
+			var oldIndex=Number(rows[j].dataset.itemIndex);
+			if(oldIndex>i)
+				this._reindexItemRow(rows[j], oldIndex-1);
+		}
+		if(category==='materials')
+			this._refreshMaterialSelectors();
+		window.scrollTo(scrollX, scrollY);
+	},
+
+	copyItem:function(i){
+		i=Number(i);
+		if(!Number.isInteger(i) || i<0 || i>=this.Constants.MAX_ITEMS)
+			return;
+		this._finishEditingItem();
+		var itemId=this._loadItemName(i);
+		var category=this._getItemCategory(itemId);
+		if(this.Constants.COPYABLE_CATEGORIES.indexOf(category)===-1 || !document.getElementById('icon'+i))
+			return;
+		var nextIndex=document.querySelectorAll('.item-number').length;
+		if(nextIndex>=this.Constants.MAX_ITEMS){
+			MarcDialogs.alert('物品栏已满，请先删除一个物品。');
+			return;
+		}
+		var isEquipment=this._isEquipment(itemId);
+		var modifierIndex=this._getItemModifierIndex(nextIndex, category);
+		if(isEquipment && modifierIndex>=this._getModifierCapacity(category)){
+			MarcDialogs.alert('该类别的装备栏已满，请先删除一件装备。');
+			return;
+		}
+
+		/* Copy current edits, then append a new global slot just like adding an item. */
+		this.save();
+		this._writeItemName(nextIndex, itemId);
+		tempFile.writeU32(this._getItemQuantityOffset(nextIndex), tempFile.readU32(this._getItemQuantityOffset(i)));
+		if(typeof this.Offsets.ITEMS_EQUIPPED==='number')
+			tempFile.writeU32(this.Offsets.ITEMS_EQUIPPED+nextIndex*8, 0);
+		if(isEquipment){
+			var sourceModifierIndex=this._getItemModifierIndex(i, category);
+			var offsets=[this._getModifierOffset1(category),this._getModifierOffset2(category)];
+			for(var m=0; m<offsets.length; m++)
+				tempFile.writeU32(offsets[m]+modifierIndex*8, tempFile.readU32(offsets[m]+sourceModifierIndex*8));
+		}
+		var itemRow=this._createItemRow(nextIndex, category);
+		document.getElementById('container-'+category).appendChild(itemRow);
+		this._appendItemModifiers(nextIndex);
+		itemRow.scrollIntoView({block:'nearest', behavior:'smooth'});
+	},
+
 	addItem:function(){
+		this._finishEditingItem();
 		var i=0;
 		while(document.getElementById('number-item'+i) || document.getElementById('select-item'+i)){
 			i++;
 		}
 		if(i<this.Constants.MAX_ITEMS){
-			if(this._getItemCategory(this.selectItem.value)===currentTab){
+			var itemNameId;
+			if(currentTab==='materials'){
+				var available=this._getAvailableMaterialIds(-1);
+				if(!available.length){
+					MarcDialogs.alert('所有材料类型都已存在，无法再添加重复材料。');
+					return;
+				}
+				itemNameId=available[0];
+			}else if(this._getItemCategory(this.selectItem.value)===currentTab){
 				this.selectItem.selectedIndex++;
 				if(this._getItemCategory(this.selectItem.value)!==currentTab || this.selectItem.value==='')
 					this.selectItem.value=this.selectItem.categories[currentTab].children[0].value;
 			}else{
 				this.selectItem.value=this.selectItem.categories[currentTab].children[0].value;
 			}
-			var itemNameId=this.selectItem.value;
+			itemNameId=itemNameId || this.selectItem.value;
+			var category=this._getItemCategory(itemNameId);
+			if(this._isEquipment(itemNameId) && this._getItemModifierIndex(i, category)>=this._getModifierCapacity(category)){
+				MarcDialogs.alert('该类别的装备栏已满，请先删除一件装备。');
+				return;
+			}
 			this._writeItemName(i,itemNameId);
+			if(category==='food')
+				this._clearCookingSlot(this._getFoodItemIndex(i));
+			if(typeof this.Offsets.ITEMS_EQUIPPED==='number')
+				tempFile.writeU32(this.Offsets.ITEMS_EQUIPPED+i*8, 0);
 			var row=this._createItemRow(i, false);
 			document.getElementById('container-'+this._getItemCategory(itemNameId)).appendChild(row);
 
-			//add modifier fields
-			//添加修饰字段
-			var newItemCategory = this._getItemCategory(itemNameId);
-			var modifierColumns=['weapons','bows','shields'];
-			if(modifierColumns.indexOf(newItemCategory)>=0){
-				if(newItemCategory === "bows" && !itemNameId.startsWith('Weapon_')){
-					// do nothing (arrows do not have modifiers)
-					// 什么都不做（箭头没有修饰符）
-				}else{
-					var category = currentTab;
-					var categorySingular = category.replace(/s$/,"");
-					var modifier=tempFile.readU32(this.Offsets['FLAGS_'+categorySingular.toUpperCase()]+i*8);
-					var modifierSelect=select('modifier-'+category+'-'+i, BOTW_Data.MODIFIERS.concat({value:modifier,name:this._toHexInt(modifier)}));
-					modifierSelect.value=modifier;
-					var modifierContainer=this._getRowFromItemNumber(i).children[2];
-					modifierContainer.appendChild(modifierSelect);
-					modifierContainer.appendChild(inputNumber('modifier-'+category+'-value-'+i, 0, 0xffffffff, tempFile.readU32(this.Offsets['FLAGSV_'+categorySingular.toUpperCase()]+i*8)));
-				}
-			}
+			this._appendItemModifiers(i, 0, 0);
+			this._refreshMaterialSelectors();
 
 			(row.previousElementSibling || row).scrollIntoView({block:'start', behavior:'smooth'});
 			this.editItem(i);
@@ -348,6 +774,15 @@ SavegameEditor={
 	},
 
 	editItem:function(i){
+		this._finishEditingItem();
+		if(this._getItemCategory(this._loadItemName(i))==='materials'){
+			this._refreshMaterialSelectors();
+			var materialSelect=this._getRowFromItemNumber(i).querySelector('.material-type');
+			materialSelect.focus();
+			materialSelect.click();
+			return;
+		}
+		this._filterSharedMaterialOptions(i);
 		currentEditingItem=i;
 		this.selectItem.value=this._loadItemName(i);
 		document.getElementById('item-name'+i).innerHTML='';
@@ -355,9 +790,30 @@ SavegameEditor={
 		this.selectItem.focus();
 		this.selectItem.click();
 	},
+	_finishEditingItem:function(){
+		if(currentEditingItem===null || !this.selectItem.parentElement)
+			return;
+		var i=currentEditingItem;
+		var nameId=this.selectItem.value || this._loadItemName(i);
+		currentEditingItem=null;
+		this.selectItem.remove();
+		this.editItem2(i, nameId);
+	},
 	editItem2:function(i,nameId){
-		var oldCat=this._getItemCategory(this._loadItemName(i));
+		var oldId=this._loadItemName(i);
+		var oldCat=this._getItemCategory(oldId);
 		var newCat=this._getItemCategory(nameId);
+		if(newCat==='materials' && nameId!==oldId && this._getAvailableMaterialIds(i).indexOf(nameId)===-1){
+			document.getElementById('item-name'+i).innerHTML=this._getItemTranslation(oldId);
+			this._refreshMaterialSelectors();
+			MarcDialogs.alert('该材料已存在，请选择其他材料类型。');
+			return;
+		}
+		if(this._isEquipment(nameId) && (newCat!==oldCat || !this._isEquipment(oldId)) && this._getItemModifierIndex(this.Constants.MAX_ITEMS, newCat)>=this._getModifierCapacity(newCat)){
+			document.getElementById('item-name'+i).innerHTML=this._getItemTranslation(oldId);
+			MarcDialogs.alert('该类别的装备栏已满，请先删除一件装备。');
+			return;
+		}
 
 		if(oldCat!==newCat){
 			var row=this._getItemRow(i);
@@ -371,6 +827,14 @@ SavegameEditor={
 		BOTW_Icons.setIcon(document.getElementById('icon'+i), nameId);
 		if(document.getElementById('number-item'+i))
 			document.getElementById('number-item'+i).maxValue=this._getItemMaximumQuantity(nameId);
+		if(oldCat!==newCat || this._isEquipment(oldId)!==this._isEquipment(nameId)){
+			this._getRowFromItemNumber(i).children[2].innerHTML='';
+			this._appendItemModifiers(i, 0, 0);
+		}
+		this._updateMaterialSelector(i);
+		this._refreshMaterialSelectors();
+		this._renderFoodIngredients(i);
+		this._updateItemDeleteButton(i);
 	},
 
 	filterItems:function(category){
@@ -380,7 +844,7 @@ SavegameEditor={
 		if(type==='bows')
 			return this.Offsets.FLAGS_BOW;
 		else if(type==='shields')
-			return this.Offsets.FLAGS_SHIELDS;
+			return this.Offsets.FLAGS_SHIELD;
 		else
 			return this.Offsets.FLAGS_WEAPON;
 	},
@@ -394,8 +858,12 @@ SavegameEditor={
 	},
 
 	editModifier2:function(type,i,modifier,val){
-		tempFile.writeU32(this._getModifierOffset1(type)+i*0x08, modifier);
-		tempFile.writeU32(this._getModifierOffset2(type)+i*0x08, val);
+		var index=this._getItemModifierIndex(i, type);
+		if(index<this._getModifierCapacity(type)){
+			tempFile.writeU32(this._getModifierOffset1(type)+index*0x08, modifier);
+			tempFile.writeU32(this._getModifierOffset2(type)+index*0x08, val);
+			this._rememberModifierValue(type, modifier);
+		}
 	},
 
 	setHorseName:function(i,val){
@@ -483,10 +951,7 @@ SavegameEditor={
 	preload:function(){
 		this.selectItem=document.createElement('select');
 		this.selectItem.addEventListener('blur', function(){
-			//console.log('blur');
-			SavegameEditor.editItem2(currentEditingItem, this.value);
-			this.parentElement.removeChild(this);
-			currentEditingItem=null;
+			SavegameEditor._finishEditingItem();
 		}, false);
 
 		setNumericRange('rupees', 0, 999999);
@@ -597,6 +1062,23 @@ SavegameEditor={
 		return parseInt(timeVal/3600)+':'+minutes+':'+seconds;
 	},
 
+	_loadItems:function(){
+		var categories=['weapons','bows','shields','clothes','materials','food','other'];
+		for(var c=0; c<categories.length; c++)
+			empty('container-'+categories[c]);
+		this._collectModifierOptions();
+		for(var i=0; i<this.Constants.MAX_ITEMS; i++){
+			var itemId=this._loadItemName(i);
+			if(itemId==='')
+				break;
+			var category=this._getItemCategory(itemId);
+			document.getElementById('container-'+category).appendChild(this._createItemRow(i, category));
+			this._appendItemModifiers(i);
+		}
+		this._refreshMaterialSelectors();
+		BOTW_Icons.startLoadingIcons();
+	},
+
 	/* Load data from the savegame file */
 	/* 从存档文件加载数据 */
 	load:function(){
@@ -656,63 +1138,7 @@ SavegameEditor={
 		loadMapPins();
 
 
-		/* items */
-		/* 物品 */
-		empty('container-weapons');
-		empty('container-bows');
-		empty('container-shields');
-		empty('container-clothes');
-		empty('container-materials');
-		empty('container-food');
-		empty('container-other');
-
-		// Since item of the same category are not necessarily adjacent, store item number instead of just a counter
-		// 由于同一类别的项目不一定相邻，因此存储物品编号而不是仅仅存储一个计数器
-		var modifiersArray=[[],[],[]];
-		var search=0; //0:weapons 武器, 1:bows 弓箭, 2:shields 盾牌
-		for(var i=0; i<this.Constants.MAX_ITEMS; i++){
-			var itemNameId=this._loadItemName(i);
-			if(itemNameId==='')
-				break;
-
-			var itemCat=this._getItemCategory(itemNameId);
-			document.getElementById('container-'+itemCat).appendChild(
-				this._createItemRow(i, itemCat)
-			);
-
-			if(itemCat==='weapons'){
-				modifiersArray[0].push(i);
-			}else if(itemCat==='bows' && itemNameId.startsWith('Weapon_')){
-				modifiersArray[1].push(i);
-			}else if(itemCat==='shields'){
-				modifiersArray[2].push(i);
-			}
-		}
-
-		MarcTooltips.add('#container-weapons input',{text:'Weapon durability',position:'bottom',align:'right'});
-		MarcTooltips.add('#container-bows input',{text:'Bow durability',position:'bottom',align:'right'});
-		MarcTooltips.add('#container-shields input',{text:'Shield durability',position:'bottom',align:'right'});
-		BOTW_Icons.startLoadingIcons();
-
-		/* modifier column */
-		/* 修饰列 */
-		var modifierColumns=['weapon','bow','shield'];
-		for(var j=0; j<3; j++){
-			var modifierColumn=modifierColumns[j];
-			for(var i=0; i<modifiersArray[j].length; i++){
-				var itemNumber = modifiersArray[j][i];
-				//Adapt this because indexes are not sequential (the same as in save())
-				// 调整这个因为索引不是连续的（与 save() 中相同）
-				var modifier=tempFile.readU32(this.Offsets['FLAGS_'+modifierColumn.toUpperCase()]+itemNumber*8);
-				var modifierSelect=select('modifier-'+modifierColumn+'s-'+itemNumber, BOTW_Data.MODIFIERS.concat({value:modifier,name:this._toHexInt(modifier)}));
-				modifierSelect.value=modifier;
-
-				var row = this._getRowFromItemNumber(itemNumber);
-				var additional = row.children[2];
-				additional.appendChild(modifierSelect);
-				additional.appendChild(inputNumber('modifier-'+modifierColumn+'s-value-'+itemNumber, 0, 0xffffffff, tempFile.readU32(this.Offsets['FLAGSV_'+modifierColumn.toUpperCase()]+itemNumber*8)));
-			}
-		}
+		this._loadItems();
 
 		/* horses */
 		/* 马匹 */
@@ -796,9 +1222,10 @@ SavegameEditor={
 			for(var j=0; j<container.children.length; j++){
 				var row = container.children[j];
 				var itemNumber = this._getItemNumberFromRow(row);
-				if(row.children[2].children.length===3){ //Check that the rows we are currently at has modifier select and input
-					tempFile.writeU32(offset+itemNumber*8, getValue('modifier-'+category+'s-'+itemNumber));
-					tempFile.writeU32(valueOffset+itemNumber*8, getValue('modifier-'+category+'s-value-'+itemNumber));
+				var modifierIndex=this._getItemModifierIndex(Number(itemNumber), category+'s');
+				if(document.getElementById('select-modifier-'+category+'s-'+itemNumber) && modifierIndex<this._getModifierCapacity(category+'s')){
+					tempFile.writeU32(offset+modifierIndex*8, getValue('modifier-'+category+'s-'+itemNumber));
+					tempFile.writeU32(valueOffset+modifierIndex*8, getValue('modifier-'+category+'s-value-'+itemNumber));
 				}
 			}
 		}
@@ -1161,17 +1588,12 @@ function addLocationsToMap(){
 /* MarcTooltips.js v20200216 - Marc Robledo 2014-2020 - http://www.marcrobledo.com/license */
 var MarcTooltips=function(){var n=/MSIE 8/.test(navigator.userAgent);function d(t,e,o){n?t.attachEvent("on"+e,o):t.addEventListener(e,o,!1)}function u(t){void 0!==t.stopPropagation?t.stopPropagation():t.cancelBubble=!0}function g(t){if(/^#[0-9a-zA-Z_\-]+$/.test(t))return[document.getElementById(t.replace("#",""))];var e=document.querySelectorAll(t);if(n){for(var o=[],i=0;i<e.length;i++)o.push(e[i]);return o}return Array.prototype.slice.call(e)}var h=function(t,e,o){t.className=t.className.replace(/position-\w+/,"position-"+e.position).replace(/align-\w+/,"align-"+e.align);var i=(window.pageXOffset||document.documentElement.scrollLeft)-(document.documentElement.clientLeft||0),n=(window.pageYOffset||document.documentElement.scrollTop)-(document.documentElement.clientTop||0);e.fixed&&(n=i=0);var l=t.attachedTo.getBoundingClientRect().left,a=t.attachedTo.getBoundingClientRect().top,s=t.attachedTo.offsetWidth,p=t.attachedTo.offsetHeight;if("up"===e.position?t.style.top=parseInt(a+n-t.offsetHeight)+"px":"down"===e.position?t.style.top=parseInt(a+n+p)+"px":"top"===e.align?t.style.top=parseInt(a+n)+"px":"bottom"===e.align?t.style.top=parseInt(a+n-(t.offsetHeight-p))+"px":t.style.top=parseInt(a+n-parseInt((t.offsetHeight-p)/2))+"px","up"===e.position||"down"===e.position?"left"===e.align?t.style.left=parseInt(l+i)+"px":"right"===e.align?t.style.left=parseInt(l+i-(t.offsetWidth-s))+"px":t.style.left=parseInt(l+i-parseInt((t.offsetWidth-s)/2))+"px":"left"===e.position?t.style.left=parseInt(l+i-t.offsetWidth)+"px":"right"===e.position&&(t.style.left=parseInt(l+i+s)+"px"),o){var r={position:e.position,align:e.align,fixed:e.fixed},c=parseInt(t.style.left.replace("px","")),f=parseInt(t.style.top.replace("px","")),d=c+t.offsetWidth,u=f+t.offsetHeight,g=(i=window.scrollX,n=window.scrollY,Math.max(document.documentElement.clientWidth,window.innerWidth||0)),m=Math.max(document.documentElement.clientHeight,window.innerHeight||0);"up"===e.position||"down"===e.position?(g<d?r.align="right":c<i&&(r.align="left"),f<n?r.position="down":n+m<u&&(r.position="up")):(m<u?r.align="bottom":f<n&&(r.align="top"),c<i?r.position="right":i+g<d&&(r.position="left")),h(t,r,!1)}},m={};d(window,"load",function(){d(n?document:window,"click",function(){for(key in m)/ visible$/.test(m[key].className)&&/:true:/.test(key)&&(m[key].className=m[key].className.replace(" visible",""))}),d(window,"resize",function(){for(key in m)/ visible$/.test(m[key].className)&&m[key].attachedTo&&h(m[key],m[key].tooltipInfo,!0)})});function y(t){var e=t.currentTarget||t.srcElement;e.title&&(e.setAttribute("data-tooltip",e.title),e.title=""),(e.tooltip.attachedTo=e).tooltip.innerHTML=e.getAttribute("data-tooltip"),e.tooltip.className+=" visible",h(e.tooltip,e.tooltip.tooltipInfo,!0)}function w(t){var e=t.currentTarget||t.srcElement;e.tooltip.className=e.tooltip.className.replace(" visible","")}return{add:function(t,e){var o="down",i="center",n=!1,l=!1,a=!1,s=!1,p=!1;e&&(e.position&&/^(up|down|left|right)$/i.test(e.position)&&(o=e.position.toLowerCase()),e.align&&/^(top|bottom|left|right)$/i.test(e.align)&&(("up"!==o&&"down"!==o||"left"!==e.align&&"right"!==e.align)&&("left"!==o&&"right"!==o||"top"!==e.align&&"bottom"!==e.align)||(i=e.align.toLowerCase())),l=e.clickable||e.onClick||e.onclick||!1,a=e.focusable||e.onFocus||e.onfocus||!1,s=e.fixed||e.positionFixed||!1,n=e.class||e.className||e.customClass||e.customClassName||!1,p=e.text||e.customText||!1);for(var r=function(t){if("string"==typeof t)return g(t);if(t.length){for(var e=[],o=0;o<t.length;o++)"string"==typeof t[o]?e=e.concat(g(t[o])):e.push(t[o]);return e}return[t]}(t),c=function(t,e,o,i,n){var l=t+":"+e+":"+o+":"+i;if(m[l])return m[l];var a=document.createElement("div");return a.className="tooltip position-"+t+" align-"+e,a.className+="left"===t||"right"===t?" position-horizontal":" position-vertical",i&&(a.className+=" "+i),a.style.position=n?"fixed":"absolute",a.style.zIndex="9000",a.style.top="0",a.style.left="0",a.attachedTo=null,a.tooltipInfo={position:t,align:e,fixed:n},o&&d(a,"click",u),m[l]=a,document.body.appendChild(a),a}(o,i,l||a,n,s),f=0;f<r.length;f++)p?r[f].setAttribute("data-tooltip",p):r[f].title&&r[f].setAttribute("data-tooltip",r[f].title),r[f].title="",r[f].tooltip=c,a?(d(r[f],"focus",y),d(r[f],"blur",w),d(r[f],"click",u)):l?(d(r[f],"click",y),d(r[f],"click",u)):(d(r[f],"mouseover",y),d(r[f],"mouseout",w))}}}();
 
-function onScroll(){
+function updateHeaderPosition(){
 	var h=document.getElementById('header-top').getBoundingClientRect().height;
-	if(window.scrollY>h){
-		document.getElementById('header').style.position='fixed';
-		document.getElementById('header').style.top='-'+h+'px';
-	}else{
-		document.getElementById('header').style.position='absolute';
-		document.getElementById('header').style.top='0px';
-	}
+	document.getElementById('header').style.top='-'+h+'px';
 }
-window.addEventListener('scroll', onScroll, false);
+window.addEventListener('load', updateHeaderPosition, false);
+window.addEventListener('resize', updateHeaderPosition, false);
 
 if(typeof String.endsWith==='undefined'){
 	String.prototype.endsWith=function(search){

@@ -48,49 +48,31 @@ var BOTW_Icons=(function(){
 	var REPEAT_ARMOR_ICONS_1=['002','003','004','015','035','039','060','061','007','062','063','064','040','065','066','067','036','071','072','073','037','074','075','076','042','077','078','079','083','084','085','086','087','088','089','090','095','096','097','098','099','100','101','102','117','118','119','120','121','122','123','124','125','126','127','128','129','130','131','132','133','134','135','136','137','138','139','140','103','104','105','106','111','112','113','114','152','153','154','155','148','149','150','151','156','157','158','159','201','202','203','204','206','207','208','209','211','212','213','214','216','217','218','219','221','222','223','224','226','227','228','229','231','232','233','234','186','187','188','189','190','191','192','193','194','195','196','197','198','199','168','169'];
 	var REPEAT_ARMOR_ICONS_2=['001','005','006','008','009','011','012','014','017','020','021','024','025','026','027','028','029','046','048','049','116','141','200','205','210','215','220','225','230','181','182','183','184'];
 
-	var loadedImages={};
-	var pendingImages=23;
-	var isLoaded=false;
-
-
-	var canvas=document.createElement('canvas');
-	canvas.width=ICON_SIZE;
-	canvas.height=ICON_SIZE;
 	return{
 		startLoadingIcons:function(){
-			if(!isLoaded){
-				for(fileName in ICONS){
-					loadedImages[fileName]=new Image();
-					loadedImages[fileName].addEventListener('load', function(){
-						pendingImages--;
-						if(pendingImages===0){
-							isLoaded=true;
-							BOTW_Icons.refreshAllIcons();
-						}
-					}, false);
-					loadedImages[fileName].src=IMG_PATH+fileName+'.png';
-				}
-			}
+			this.refreshAllIcons();
 		},
 
 		setIcon:function(el,itemNameId, dyeColor){
-			if(isLoaded){
-				if(dyeColor)
-					el.src=this._getItemIcon(itemNameId, dyeColor);
-				else
-					el.src=this._getItemIcon(itemNameId);
-			}else{
-				el.nextSrc={id:itemNameId};
-			}
+			var icon=this._getItemIcon(itemNameId, dyeColor);
+			el.nextSrc={id:itemNameId, dyeColor:dyeColor};
+			el.width=ICON_SIZE;
+			el.height=ICON_SIZE;
+			/* Crop the sprite directly: canvas export is blocked for file:// images. */
+			el.style.objectFit='none';
+			el.style.objectPosition=(-icon.x)+'px '+(-icon.y)+'px';
+			el.src=icon.src;
 		},
 
 		refreshIcon:function(el){
+			if(el.nextSrc)
+				this.setIcon(el, el.nextSrc.id, el.nextSrc.dyeColor);
 		},
 
 		refreshAllIcons:function(){
 			var iconId=0;
 			while(document.getElementById('icon'+iconId)){
-				document.getElementById('icon'+iconId).src=this._getItemIcon(document.getElementById('icon'+iconId).nextSrc.id);
+				this.refreshIcon(document.getElementById('icon'+iconId));
 				iconId++;
 			}
 		},
@@ -140,7 +122,7 @@ var BOTW_Icons=(function(){
 				icon=ICONS[fileName].indexOf(id);
 
 			if(icon===-1){
-				return this.getBlankIcon()
+				return {src:this.getBlankIcon(), x:0, y:0};
 			}
 
 			/* add dye */
@@ -148,12 +130,11 @@ var BOTW_Icons=(function(){
 				icon+=clothesColor;
 			}
 
-			if(isLoaded){
-				var img=loadedImages[fileName];
-				canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
-				canvas.getContext('2d').drawImage(img, (icon%ICON_COLS)*ICON_SIZE, parseInt(icon/ICON_COLS)*ICON_SIZE, ICON_SIZE, ICON_SIZE, 0, 0, ICON_SIZE, ICON_SIZE);
-				return canvas.toDataURL();
-			}
+			return {
+				src:IMG_PATH+fileName+'.png',
+				x:(icon%ICON_COLS)*ICON_SIZE,
+				y:Math.floor(icon/ICON_COLS)*ICON_SIZE
+			};
 		},
 
 		getBlankIcon:function(){return './assets/none_blank.png'},

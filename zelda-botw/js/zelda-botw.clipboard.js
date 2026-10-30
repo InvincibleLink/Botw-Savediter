@@ -64,7 +64,7 @@ BOTW_Clipboard = {
                     //do nothing (arrows do not have modifiers)
                 }else{
                     var modifierContainer=SavegameEditor._getRowFromItemNumber(itemNumber).children[2];
-                    var modifierSelect = select('modifier-'+category+'-'+itemNumber, BOTW_Data.MODIFIERS.concat({value:0,name:SavegameEditor._toHexInt(0)}));
+                    var modifierSelect = select('modifier-'+category+'-'+itemNumber, SavegameEditor._getModifierOptions(category, Number(itemData[this.clipboardFieldNames.ITEM_MODIFIER])));
                     var modifierValue = inputNumber('modifier-'+category+'-value-'+itemNumber, 0, 0xffffffff, 0);
                     modifierContainer.appendChild(modifierSelect);
                     modifierContainer.appendChild(modifierValue);

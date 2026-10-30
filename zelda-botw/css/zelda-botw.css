@@ -11,7 +11,7 @@ html {
     /*-webkit-app-region: drag;*/
 }
 
-button {
+button, input, select, .clickable {
     -webkit-app-region: no-drag;
 }
 
@@ -155,7 +155,7 @@ button {
 body {
     font: 15px 'Open Sans', sans-serif;
     cursor: default;
-    margin: 180px 0 80px;
+    margin: 0 0 80px;
     background-color: #030c30;
     color: #f9f5da;
     background-image: url(../assets/bg_black.jpg);
@@ -233,15 +233,29 @@ i.icon.disk {
 }
 
 .item-number {
-    position: absolute;
+    position: static;
     display: block;
-    top: 0;
-    width: 30px;
-    left: -40px;
+    order: -1;
+    flex-shrink: 0;
     color: #bfb791;
-    text-align: right;
     font-family: monospace;
     font-size: 80%;
+}
+
+.row-items > .columns.c6 {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.row-items > .c6 > .item-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.row-items > .c6 > select {
+    min-width: 0;
+    max-width: 100%;
 }
 
 .tiles span {
@@ -632,13 +646,14 @@ i.tab-icon.master {
 /* header+toolbar+footer */
 #header {
     color: #3F1515;
-    position: absolute;
+    position: sticky;
     top: 0;
     left: 0;
     width: 100%;
     z-index: 100;
     background-color: var(--暖白);
     background-image: url(../assets/bg_white.jpg);
+    margin-bottom: 16px;
 }
 
 #header:after {
@@ -1286,9 +1301,149 @@ span.tips {
     display: block;
 }
 
-#tab-weapons .columns.row.c3::after, #tab-bows .columns.row.c3::after, #tab-shields .columns.row.c3::after {
-    content: "|";
-    color: #4a58867d;
+.equipment-list, .inventory-list {
+    overflow-x: auto;
+    padding-left: 44px;
+    box-sizing: border-box;
+}
+
+.equipment-tab > h3, .inventory-tab > h3, .numbered-tab > h3 {
+    margin-left: 44px;
+}
+
+.equipment-list .item-number, .inventory-list .item-number {
+    position: absolute;
+    top: 0;
+    left: -44px;
+    width: 36px;
+    text-align: right;
+}
+
+.inventory-tab .row-items {
+    display: grid;
+    grid-template-columns: 64px minmax(150px, 1fr) 240px 64px;
+    align-items: center;
+    gap: 12px;
+    min-width: 554px;
+}
+
+.inventory-tab .row-items > .columns {
+    width: 100% !important;
+    min-width: 0;
+}
+
+.inventory-tab .row-items > .c3 {
+    display: none;
+}
+
+.inventory-tab .row-items > .c2 {
+    justify-content: flex-end;
+}
+
+#the-editor .material-type {
+    width: 100%;
+    min-width: 0;
+}
+
+#tab-food .row-items, #tab-food .item-list-header {
+    display: grid;
+    grid-template-columns: 64px minmax(150px, 1fr) 196px 120px 64px;
+    align-items: center;
+    gap: 12px;
+    padding: 10px;
+    min-width: 662px;
+    box-sizing: border-box;
+}
+
+#tab-food .row-items > .c3 {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    justify-content: flex-start;
+}
+
+.ingredient-icon {
+    display: inline-block;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    overflow: hidden;
+    border-radius: 4px;
+    background: #010623;
+}
+
+.ingredient-icon img {
+    display: block;
+    transform: scale(.5);
+    transform-origin: top left;
+}
+
+.food-ingredients-empty {
+    color: #bfb791;
+    font-size: 12px;
+}
+
+.equipment-tab .row-items, .equipment-tab .item-list-header {
+    display: grid;
+    grid-template-columns: 64px minmax(150px, 1fr) 300px 120px 136px;
+    align-items: center;
+    gap: 12px;
+    min-width: 838px;
+    padding: 10px;
+    box-sizing: border-box;
+}
+
+.item-list-header {
+    color: #b99f65;
+    font-size: 14px;
+    border-bottom: 1px solid #4a58867d;
+    margin-bottom: 8px;
+}
+
+.equipment-tab .row-items > .columns {
+    width: 100% !important;
+    min-width: 0;
+}
+
+.equipment-tab .row-items > .c3 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 90px;
+    gap: 8px;
+}
+
+.equipment-tab .row-items > .c3 > select,
+.equipment-tab .row-items > .c3 > input {
+    width: 100% !important;
+    min-width: 0;
+}
+
+.equipment-tab .item-name {
+    overflow-wrap: anywhere;
+}
+
+.item-delete {
+    min-width: 64px;
+    color: var(--白色);
+    background-color: #8f352b;
+}
+
+.item-delete:hover, .item-delete:focus-visible {
+    background-color: #b04639;
+}
+
+.item-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.item-copy {
+    min-width: 64px;
+    color: var(--白色);
+    background-color: var(--深蓝);
+}
+
+.item-copy:hover, .item-copy:focus-visible {
+    background-color: #28618a;
 }
 
 .search_checkbox {
