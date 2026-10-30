@@ -42,17 +42,16 @@
     <script type="text/javascript" src="js/zelda-botw.locations.js"></script>
     <script type="text/javascript" src="js/zelda-botw.icons.js"></script>
     <script type="text/javascript" src="js/zelda-botw.master.js"></script>
+    <script type="text/javascript" src="js/zelda-botw.desktop.js"></script>
     <script type="text/javascript">
-        <!--
         /* service worker */
-        var FORCE_HTTPS = true;
+        var FORCE_HTTPS = !(window.__TAURI_INTERNALS__ || window.__TAURI__);
         window.addEventListener('load', function () {
-            if (location.protocol === 'http:' && FORCE_HTTPS)
+            if (location.protocol === 'http:' && FORCE_HTTPS && location.hostname !== 'tauri.localhost')
                 location.replace(window.location.href.replace('http:', 'https:'));
-            else if (location.protocol === 'https:' && 'serviceWorker' in navigator)
+            else if (location.protocol === 'https:' && FORCE_HTTPS && 'serviceWorker' in navigator)
                 navigator.serviceWorker.register('/savegame-editors/zelda-botw/_cache_service_worker.js', {scope: '/savegame-editors/zelda-botw/'});
         }, false);
-        -->
     </script>
 </head>
 <body>

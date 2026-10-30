@@ -444,3 +444,76 @@ Tainted canvases may not be exported.
 
 - 本轮保存和复用原始修饰代码，不对未知代码的游戏效果作命名或推断。
 - 已完成浏览器与存档数据验证，未进行游戏内验收。
+
+## 2026-10-31 / R008：Tauri v2 跨平台桌面版
+
+### 原始需求
+
+1. 增加子目录，把项目改造为可编译成对应平台应用执行的跨平台版本，不依赖浏览器。
+2. 桌面端优先，移动端随后。
+3. 桌面端通过系统对话框打开存档，并直接覆盖原文件。
+4. 覆盖原存档前自动生成 `.bak` 备份。
+5. 清理旧的 Electron 外壳。
+
+### 预期行为与验收标准
+
+- 新增 `desktop/` Tauri v2 工程，复用 `zelda-botw/` 渲染层；网页版继续可用，资源不复制、编辑逻辑不分叉。
+- 桌面端启动后使用系统窗口装饰，不依赖用户安装浏览器。
+- “载入存档”与“保存文件”走原生对话框；打开后保存写回原路径，并先创建 `同名.sav.bak`。
+- 工具栏提供“另存为”，另存为后后续保存写入新路径。
+- 网页环境下 `zelda-botw.desktop.js` 立即返回，原有浏览器载入、拖放和下载行为不变。
+- 外部 `http(s)` 链接交给系统浏览器打开。
+- 旧的 Electron 入口、依赖、nativefier 脚本与打包工作流不再保留。
+
+### 实现内容
+
+1. **目录与共享渲染层**
+   - 新增 `desktop/`，内含 `package.json`（仅 `@tauri-apps/cli`）与 `src-tauri/`。
+   - `tauri.conf.json` 使用 `frontendDist: "../../zelda-botw"`，窗口 `1024x768`、最小 `480x600`、保留原生装饰、启用原生拖放。
+   - `withGlobalTauri: true`，使无打包器的经典脚本可以通过 `window.__TAURI__` 调用插件。
+2. **原生文件读写**
+   - 打开使用 `dialog.open`（iOS 传 `fileAccessMode: 'scoped'`），读取使用 `fs.readFile`。
+   - 覆盖使用 `fs.writeFile(..., {create:true, truncate:true})`；路径只在当前会话保存。
+   - 桌面端覆盖前调用 Rust 命令 `backup_file`，用 `std::fs::copy` 生成 `.bak`，已存在则跳过。
+   - 移动端先尝试 `fs.copyFile` 生成 `.bak`，失败时以另存为兜底。
+3. **渲染层桥接**
+   - 新增 `zelda-botw/js/zelda-botw.desktop.js`：检测 `__TAURI_INTERNALS__`，非 Tauri 环境不生效。
+   - 用 `MarcFile` 的内存构造绕过 `FileReader`；覆盖 `saveChanges`、`closeFile`，接管拖放按钮、隐藏文件输入与原生拖放事件。
+   - 注入“另存为”按钮、外部链接拦截与取消 Electron `-webkit-app-region` 的样式。
+   - `index.html` 的内联 HTTPS/Service Worker 逻辑增加 Tauri 守卫，避免 Windows 下 `tauri.localhost` 被错误重定向。
+4. **清理 Electron**
+   - 删除 `main.js`、`preload.js`、`build-ol.sh`、`.github/workflows/main.yml`。
+   - 根 `package.json` 移除 Electron 入口、脚本和依赖，保留测试与元数据，新增 `desktop:*` 便利脚本。
+5. **图标、构建与 CI**
+   - 由 `AppIcon.icns` 生成 1024×1024 `desktop/app-icon.png`，再用 `tauri icon` 生成各平台图标。
+   - 新增 `.github/workflows/desktop.yml`：macOS arm64、macOS x64、Linux x64、Windows x64 四个构建任务，产物为未签名安装包。
+6. **测试**
+   - 新增 `test/desktop-bridge.cjs`：用 CDP 在页面加载前注入 Tauri 桩，验证桥接激活、原生打开、覆盖写入、`.bak` 调用、另存为、取消打开、关闭清理与外部链接。
+
+### 涉及文件
+
+- `desktop/package.json`、`desktop/package-lock.json`、`desktop/app-icon.png`。
+- `desktop/src-tauri/Cargo.toml`、`build.rs`、`tauri.conf.json`、`capabilities/default.json`、`src/main.rs`、`src/lib.rs`、`icons/`。
+- `zelda-botw/index.html`、`zelda-botw/js/zelda-botw.desktop.js`。
+- `test/desktop-bridge.cjs`、`package.json`、`.gitignore`、`.github/workflows/desktop.yml`。
+- `docs/CHANGELOG.md`、`docs/TESTING.md`、`README.md`。
+- 删除：`main.js`、`preload.js`、`build-ol.sh`、`.github/workflows/main.yml`。
+
+### 验证结果
+
+- `node --check zelda-botw/js/zelda-botw.desktop.js` 与 `node --check test/desktop-bridge.cjs` 通过。
+- `node test/desktop-bridge.cjs` 通过：使用 Tauri 桩加载真实页面，覆盖写入 897,160 字节、`truncate:true`、`backup_file` 调用、另存为路径更新、取消打开保持路径、`closeFile` 清空路径、外部链接交给 opener。
+- `npm test` 通过：网页版原有回归保持通过（Wii U 示例存档初始 309 项）。
+- `npm --prefix desktop run icon` 成功生成桌面、Android、iOS 图标资源。
+- 安装 Rust 1.99.1 后 `cargo check --manifest-path desktop/src-tauri/Cargo.toml` 通过（exit 0）。
+- `npx tauri build --debug --no-bundle` 通过（exit 0），生成 `desktop/src-tauri/target/debug/botw-savediter`；`frontendDist` 被正确识别并嵌入全部 58 个渲染层文件（共约 4.85 MB），包括 `index.html`、`js/zelda-botw.desktop.js`、`game_data.sav` 与 hashes CSV。
+- 静态核对生成的全局 API 装载清单与插件 `api-iife.js`：`withGlobalTauri` 会注入 `window.__TAURI__.dialog`、`.fs`、`.opener`（以及 `.core`、`.path`），`fs.readFile` 返回 `Uint8Array`；`dialog.open`/`dialog.save` 会把选中路径加入 fs 运行时作用域，因此桥接使用的 `fs:allow-read-file`/`fs:allow-write-file` 可作用于用户选择的位置。
+- 在 macOS arm64 上启动调试可执行文件做冒烟检查：应用注册为前台进程，正常拉起 WebKit Networking / GPU / WebContent 进程，标准错误为空，随后手动结束；未出现配置、插件或 capability 解析错误。
+
+### 验证范围与待验证
+
+- 已启动真实窗口并确认生命周期正常，但尚未在窗口内操作系统对话框完成“打开→修改→覆盖”；`dialog.open`/`fs.writeFile`/`backup_file` 的真实落盘行为仍待在 macOS 上人工验收。
+- 尚未执行 Windows、Linux、Android、iOS 构建；四平台 CI 工作流尚未在远端运行。
+- 未进行代码签名、公证或商店发布配置。
+- 移动端的 SAF/content URI 与 iOS 安全作用域写入、`.bak` 兜底行为待后续阶段验证。
+- 网页版检查不能替代桌面端与游戏内验收。

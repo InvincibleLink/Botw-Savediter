@@ -4,6 +4,25 @@
 
 需求、改动与验收记录见 [docs 文档目录](docs/README.md)，后续每次调整在变更日志末尾追加。
 
+### 桌面版（Tauri v2）
+
+`desktop/` 是 Tauri v2 原生外壳，复用 `zelda-botw/` 的同一份界面代码，网页版仍然可用。桌面版通过系统对话框打开存档，保存时直接覆盖原文件，并在首次覆盖前生成同名 `.bak` 备份。支持 Windows x64、macOS arm64/x64、Linux x64；Android/iOS 随后接入。
+
+需要 Rust 工具链与 Tauri 前置依赖。首次运行：
+
+```sh
+npm --prefix desktop install
+npm --prefix desktop run dev
+```
+
+打包当前平台安装包：
+
+```sh
+npm --prefix desktop run build
+```
+
+构建说明与验收步骤见 [docs/TESTING.md](docs/TESTING.md)。
+
 ----
 
 ### 当前进行中

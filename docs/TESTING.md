@@ -100,11 +100,73 @@ CHROME_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' npm t
 6. 点击“保存文件”导出到新文件，再重新导入，确认删除结果与两种 999 数量保留。
 7. 如需确认游戏读取行为，使用备份存档在目标游戏版本内单独验证；浏览器检查不能替代游戏内验证。
 
+## R008 新增覆盖：Tauri 桌面桥接
+
+### 自动检查
+
+```sh
+node test/desktop-bridge.cjs
+npm test
+cargo check --manifest-path desktop/src-tauri/Cargo.toml
+(cd desktop && npx tauri build --debug --no-bundle)
+```
+
+调试构建成功后可直接启动 `desktop/src-tauri/target/debug/botw-savediter` 做冒烟检查：应出现应用窗口，标准错误无输出；结束进程即可，不在冒烟检查中操作存档。
+
+`test/desktop-bridge.cjs` 与网页回归使用相同的 Chrome/CDP 方式，但在导航前注入 `window.__TAURI_INTERNALS__` 与 `window.__TAURI__` 桩。脚本验证：
+
+- 桥接仅在 Tauri 桩存在时激活，`__BOTW_DESKTOP__` 可用。
+- 原生打开后读取项为所选路径，编辑器正常显示并载入物品。
+- 覆盖保存时写入原路径、写入长度等于输入存档、`truncate:true`。
+- 覆盖前调用 `backup_file`；另存为路径不触发备份，并成为新的保存目标。
+- 取消打开不改变当前路径，`closeFile()` 清空路径。
+- `http(s)` 链接交给 `opener.openUrl`。
+
+测试只使用存档副本；桩不会写入真实文件。
+
+### 桌面端人工验收
+
+先安装 Rust 工具链与桌面依赖：
+
+```sh
+npm --prefix desktop install
+npm --prefix desktop run dev
+```
+
+打包：
+
+```sh
+npm --prefix desktop run build
+```
+
+验收步骤：
+
+1. 复制 `zelda-botw/game_data.sav` 或 `test/game_data.sav` 到临时目录，记录 SHA-256；不要直接使用仓库内文件。
+2. 启动应用，用系统对话框打开副本，确认物品、图标、材料下拉框和料理食材正常。
+3. 修改卢比或耐久度，点击“保存文件”，确认生成同名 `.bak`、原路径被覆盖、文件大小不变。
+4. 关闭并重新打开该文件，确认修改值保留。
+5. 点击“另存为”保存到新路径，再修改并保存，确认写入的是新路径。
+6. 取消打开、取消另存为，确认没有产生写入。
+7. 使用含空格/中文的路径，以及 Windows OneDrive 路径（如适用）。
+8. 点击 GitHub 链接，确认在系统浏览器打开。
+9. 打开高级编辑页，确认 `hashes/zelda-botw.hashes.csv` 正常加载；点击示例存档，保存时应弹出另存为。
+10. 网页版用 `file://` 与本地 HTTP 各跑一次，确认原有行为不变。
+
+### 移动端人工验收（后续阶段）
+
+- Android：通过系统选择器从 SD 卡/下载目录选择存档，覆盖后重新打开确认；再测试只读或云盘提供方，确认失败时回退到另存为。SAF 授权只在当前会话有效，重启后需重新选择。
+- iOS：从“我的 iPhone”和 iCloud Drive 选择存档，覆盖后确认修改时间与内容；失败时确认另存为兜底。
+- 移动端不申请广泛存储权限；Android 通过 SAF、iOS 通过文档选择器访问。
+- 尚未执行的平台必须在变更日志中写“待验证”，不得记为通过。
+
 ## 静态检查
 
 ```sh
 node --check zelda-botw/js/zelda-botw.js
 node --check zelda-botw/js/zelda-botw.icons.js
+node --check zelda-botw/js/zelda-botw.desktop.js
 node --check test/editor-regression.cjs
+node --check test/desktop-bridge.cjs
+cargo check --manifest-path desktop/src-tauri/Cargo.toml
 git diff --check
 ```

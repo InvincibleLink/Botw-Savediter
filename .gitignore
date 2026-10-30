@@ -1,1 +1,32 @@
-/test
+# Large local test fixture; keep the test scripts tracked.
+/test/game_data.sav
+
+# Root dependencies (none today; keeps local installs out of the commit).
+/node_modules/
+
+# Tauri build output and generated platform projects.
+/desktop/node_modules/
+/desktop/.renderer/
+/desktop/src-tauri/target/
+/desktop/src-tauri/gen/schemas/
+/desktop/src-tauri/gen/android/.gradle/
+/desktop/src-tauri/gen/android/build/
+/desktop/src-tauri/gen/android/app/build/
+/desktop/src-tauri/gen/android/local.properties
+/desktop/src-tauri/gen/android/keystore.properties
+/desktop/src-tauri/gen/apple/build/
+/desktop/src-tauri/gen/apple/DerivedData/
+/desktop/src-tauri/gen/apple/Externals/
+
+# Signing material must never be committed.
+*.keystore
+*.jks
+
+# Editor, OS and temporary files.
+.idea/
+.vscode/
+*.log
+*.swp
+._*
+.DS_Store
+Thumbs.db
