@@ -168,6 +168,27 @@ MarcDragAndDrop=(function(){
 
 /* savegame 加载/保存 */
 var tempFile,hasBeenLoaded=false;
+var saveCaptureUrl=null;
+function setSaveCapture(blob){
+	var image=document.getElementById('save-capture');
+	if(saveCaptureUrl){URL.revokeObjectURL(saveCaptureUrl);saveCaptureUrl=null;}
+	image.hidden=true;
+	image.removeAttribute('src');
+	if(!blob)return;
+	var url=URL.createObjectURL(blob);
+	saveCaptureUrl=url;
+	image.onerror=function(){if(saveCaptureUrl===url)setSaveCapture(null)};
+	image.onload=function(){if(saveCaptureUrl===url)image.hidden=false};
+	image.src=url;
+}
+function loadSavegameFiles(files){
+	var list=Array.from(files || []);
+	var save=list.find(function(file){return /\.(sav|bin)$/i.test(file.name) && !/^(caption|capture)\.sav$/i.test(file.name)});
+	if(!save){MarcDialogs.alert('请选择存档文件');return;}
+	var picture=list.find(function(file){return /^(caption|capture)\.(jpe?g|png)$/i.test(file.name)});
+	setSaveCapture(picture || null);
+	tempFile=new MarcFile(save, _tempFileLoadFunction);
+}
 function _tempFileLoadFunction(){
 	if(SavegameEditor.checkValidSavegame()){
 		hide('dragzone');
@@ -185,7 +206,7 @@ function _tempFileLoadFunction(){
 }
 
 function loadSavegameFromInput(input){
-	tempFile=new MarcFile(input.files[0], _tempFileLoadFunction);
+	loadSavegameFiles(input.files);
 }
 
 function saveChanges(){
@@ -204,6 +225,7 @@ function closeFileConfirm(){
 	});
 }
 function closeFile(){
+	setSaveCapture(null);
 	show('dragzone');
 	hide('the-editor');
 	hide('toolbar');	
@@ -233,9 +255,15 @@ window.addEventListener('load', function(){
 	var dragMessage=document.createElement('div');
 	dragMessage.id='dragzone-message';
 	dragMessage.innerHTML='<button class="close" onclick="document.getElementById(\'file-load\').click()"><i class=\"icon disk\"></i> 载入 '+getSavegameAllNames()+'</button> 或拖放到这里';
+	if(!window.__TAURI_INTERNALS__ && !window.__TAURI__){
+		var captureHint=document.createElement('p');
+		captureHint.textContent='可同时选择或拖入同目录的 caption.jpg / capture.jpg 以显示存档截图';
+		dragMessage.appendChild(captureHint);
+	}
 
 	var inputFile=document.createElement('input');
 	inputFile.type='file';
+	inputFile.multiple=true;
 	inputFile.className='hidden';
 	inputFile.id='file-load';
 	inputFile.addEventListener('change', function(){
@@ -257,7 +285,7 @@ window.addEventListener('load', function(){
 
 
 	MarcDragAndDrop.add('dragzone', function(droppedFiles){
-		tempFile=new MarcFile(droppedFiles[0], _tempFileLoadFunction);
+		loadSavegameFiles(droppedFiles);
 	});
 
 
@@ -322,7 +350,7 @@ function col(size,inner){
 
 function fixNumericFieldValue(field){
 	var val=field.value.replace(/[^0-9\-\.]/g,'');
-	if(/^float-/.test(field.id)){
+	if(/^float-/.test(field.id) || field.dataset.durabilityUnit==='1'){
 		val=parseFloat(val);
 	}else{
 		val=parseInt(val);
@@ -334,6 +362,7 @@ function fixNumericFieldValue(field){
 	}else if(val > field.maxValue){
 		val=field.maxValue;
 	}
+	if(field.dataset.durabilityUnit==='1')val=Math.round(val*100)/100;
 	field.value=val;
 }
 function fixNumericFieldValueFromEvent(){fixNumericFieldValue(this)}
@@ -466,7 +495,7 @@ function getValue(f){
 	var field=getField(f);
 	if(/^number-/.test(field.id)){
 		fixNumericFieldValue(field);
-		return parseInt(field.value);
+		return field.dataset.durabilityUnit==='1' ? Number(field.value) : parseInt(field.value);
 
 	}else if(/^float-/.test(field.id)){
 		fixNumericFieldValue(field);

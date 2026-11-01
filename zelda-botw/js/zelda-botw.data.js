@@ -26,7 +26,7 @@ var BOTW_Data = {
             0x579819ff, 0x8bb63be6, 0x6a465a2b, 0x85888b2f, 0x746364da, 0x9b7f924a, 0xc346f5eb, 0xca20b58b, 0x49d23c38],
 
         DYE_COLORS: ['-默认-', '蓝色', '红色', '黄色', '白色', '黑色', '紫色', '绿色', '浅蓝', '深蓝', '橙色', '粉色', '深红色', '浅黄色', '棕色', '灰色', {value: 0xffffffff, name: '锁定颜色'}],
-        MODIFIERS: [{value: 0x00000000, name: '(无)'}, {value: 0x00000001, name: '攻击力上升'}, {value: 0x80000001, name: '攻击力上升 ★'}, {value: 0x00000002, name: '耐久度提升'}, {value: 0x80000002, name: '耐久度提升 ★'}, {value: 0x00000004, name: '结束暴击'}, {value: 0x80000004, name: '结束暴击 ★'}, {value: 0x00000008, name: '(近战武器限定) 远距离投掷'}, {value: 0x80000008, name: '(近战武器限定) 远距离投掷 ★'}, {value: 0x00000010, name: '(弓箭限定) 五连射击'}, {value: 0x80000010, name: '(弓箭限定) 五连射击 ★'},/*{value:0x00000020,name:'(Bow only) unknown 2?'},*/{value: 0x80000020, name: '(弓箭限定) 攻击力强化 ★'}, {value: 0x00000040, name: '(弓箭限定) 快速射击'}, {value: 0x80000040, name: '(弓箭限定) 快速射击 ★'}, {value: 0x0000001F, name: '(弓箭限定) 10发散射（强化值为攻击力）'}, {value: 0x0000003D, name: '(弓箭限定) 10连狙击（强化值为攻击力）'}, {value: 0x00000080, name: '(盾牌限定) 冲浪'}, {value: 0x80000080, name: '(盾牌限定) 冲浪 ★'}, {value: 0x00000100, name: '(盾牌限定) 提升防御'}, {value: 0x80000100, name: '(盾牌限定) 提升防御 ★'}],
+        MODIFIERS: [{value: 0x00000000, name: '(无)'}, {value: 0x00000001, name: '攻击力上升'}, {value: 0x80000001, name: '攻击力上升 ★'}, {value: 0x00000002, name: '耐久度提升'}, {value: 0x80000002, name: '耐久度提升 ★'}, {value: 0x00000004, name: '结束暴击'}, {value: 0x80000004, name: '结束暴击 ★'}, {value: 0x00000008, name: '(近战武器限定) 远距离投掷'}, {value: 0x80000008, name: '(近战武器限定) 远距离投掷 ★'}, {value: 0x00000010, name: '(弓箭限定) 五连射击'}, {value: 0x80000010, name: '(弓箭限定) 五连射击 ★'},/*{value:0x00000020,name:'(Bow only) unknown 2?'},*/{value: 0x80000020, name: '(弓箭限定) 攻击力强化 ★'}, {value: 0x00000040, name: '(弓箭限定) 快速射击'}, {value: 0x80000040, name: '(弓箭限定) 快速射击 ★'}, {value: 0x0000001F, name: '(弓箭限定) 10发散射（强化值为攻击力）'}, {value: 0x0000003D, name: '(弓箭限定) 10连狙击（强化值为攻击力）'}, {value: 0x00000080, name: '(盾牌限定) 冲浪'}, {value: 0x80000080, name: '(盾牌限定) 冲浪 ★'}, {value: 0x00000100, name: '(盾牌限定) 提升防御'}, {value: 0x80000100, name: '(盾牌限定) 提升防御 ★'}, {value: 0x000001bd, name: '附魔'}],
 
     HORSE_REINS: ['GameRomHorseReins_00', 'GameRomHorseReins_01', 'GameRomHorseReins_02', 'GameRomHorseReins_03', 'GameRomHorseReins_04', 'GameRomHorseReins_05', 'GameRomHorseReins_06', 'GameRomHorseReins_00L', 'GameRomHorseReins_10'],
     HORSE_SADDLES: ['GameRomHorseSaddle_00', 'GameRomHorseSaddle_01', 'GameRomHorseSaddle_02', 'GameRomHorseSaddle_03', 'GameRomHorseSaddle_04', 'GameRomHorseSaddle_05', 'GameRomHorseSaddle_06', 'GameRomHorseSaddle_00L', 'GameRomHorseSaddle_00S', 'GameRomHorseSaddle_10'],
@@ -83,8 +83,8 @@ var BOTW_Data = {
                 Weapon_Sword_061: "冰雪杖",
                 Weapon_Sword_062: "电击杖",
                 Weapon_Sword_070: "大师之剑",
-                Weapon_Sword_071: "大师之剑 [高级]",
-                Weapon_Sword_072: "大师之剑 [终极]",
+                Weapon_Sword_071: "大师之剑 [内部形态，请选择大师之剑]",
+                Weapon_Sword_072: "大师之剑 [觉醒内部形态，请选择大师之剑]",
                 Weapon_Sword_073: "恶魔圆刃",
                 Weapon_Sword_500: "灯笼 [海拉鲁国王的手杖]",
                 Weapon_Lsword_001: "旅人双手剑",
@@ -166,7 +166,8 @@ var BOTW_Data = {
                 Weapon_Spear_047: "近卫之枪",
                 Weapon_Spear_049: "祭祀之枪",
                 Weapon_Spear_050: "光鳞之枪",
-                Weapon_Sword_502: "必杀之剑 [DLC v1.4]"
+                Weapon_Sword_502: "必杀之剑 [试炼版 502]",
+                Weapon_Sword_503: "必杀之剑 [剧情版 503]"
             }},
         {id: 'bows', items: {
                 Weapon_Bow_001: "旅人之弓",

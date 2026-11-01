@@ -15,6 +15,9 @@ const chromePath = process.env.CHROME_PATH || [
 assert.ok(chromePath, 'Set CHROME_PATH to your Chrome/Chromium executable.');
 const fixture = process.env.BOTW_TEST_SAVE || path.join(root, 'zelda-botw/game_data.sav');
 const saveData = readFileSync(fixture).toString('base64');
+const featureFixtures=['game_data_master_sword_150.sav','game_data_master_sword_180.sav','game_data_simple_no_extra_bag_cell.sav']
+    .filter(name=>existsSync(path.join(root,'test',name)))
+    .map(name=>({name,data:readFileSync(path.join(root,'test',name)).toString('base64')}));
 const isUserMaterialFixture=createHash('sha256').update(Buffer.from(saveData,'base64')).digest('hex')==='2b70a17412d68ddfeccef4dcf4caadd6247bf568e5f5a17dbbd66ab3011d60eb';
 const profile = mkdtempSync(path.join(tmpdir(), 'botw-editor-test-'));
 const chrome = spawn(chromePath, [
@@ -79,6 +82,21 @@ async function main(){
     assert.ok(ready,'Editor did not finish loading.');
     const result = await evaluate('('+browserChecks.toString()+')('+JSON.stringify(saveData)+','+isUserMaterialFixture+')');
     const modifiers = await evaluate('('+modifierCompatibilityChecks.toString()+')('+JSON.stringify(saveData)+')');
+    const equipmentSettings = await evaluate('('+equipmentSettingsChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
+    const extras = await evaluate('('+extraFeatureChecks.toString()+')('+JSON.stringify(saveData)+')');
+    const runes = await evaluate('('+runeChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
+    const selectorFiltering = await evaluate('('+selectorFilteringChecks.toString()+')('+JSON.stringify(saveData)+')');
+    const obliterator = await evaluate('('+obliteratorChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
+    const durability = await evaluate('('+durabilityChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
+    await evaluate(`setSaveCapture(new Blob([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aWQAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],{type:'image/png'}))`);
+    for(const width of [1024,390]){
+        await send('Emulation.setDeviceMetricsOverride',{width,height:768,deviceScaleFactor:1,mobile:false});
+        const captureLayout=await evaluate(`new Promise(resolve=>setTimeout(()=>{const image=document.getElementById('save-capture').getBoundingClientRect(), logo=document.querySelector('.header-logo').getBoundingClientRect();resolve({left:image.left,right:image.right,top:image.top,logoRight:logo.right,logoBottom:logo.bottom,hidden:document.getElementById('save-capture').hidden,pageWidth:document.documentElement.scrollWidth})},100))`);
+        assert.ok(!captureLayout.hidden && captureLayout.left>=0 && captureLayout.right<=width && captureLayout.pageWidth<=width,'Screenshot fits the viewport at '+width+'px');
+        if(width===1024) assert.ok(captureLayout.left>=captureLayout.logoRight,'Screenshot is beside the title on desktop');
+        else assert.ok(captureLayout.top>=captureLayout.logoBottom,'Screenshot is below the title on mobile');
+    }
+    await evaluate('setSaveCapture(null)');
     for(const width of [1024,721,480]){
         await send('Emulation.setDeviceMetricsOverride',{width,height:768,deviceScaleFactor:1,mobile:false});
         const layouts = await evaluate(`new Promise(resolve => requestAnimationFrame(() => {
@@ -100,7 +118,442 @@ async function main(){
         }
     }
     assert.deepEqual(uncaught,[],'No uncaught JavaScript errors');
-    console.log('PASS',path.basename(fixture),JSON.stringify({...result,modifiers}));
+    console.log('PASS',path.basename(fixture),JSON.stringify({...result,modifiers,equipmentSettings,extras,runes,selectorFiltering,obliterator,durability}));
+}
+
+async function durabilityChecks(fixtures, originalBase64){
+    let checks=0;
+    const check=(value,message)=>{if(!value)throw new Error(message);checks++};
+    const equal=(a,b,message)=>check(JSON.stringify(a)===JSON.stringify(b),message+': '+JSON.stringify({actual:a,expected:b}));
+    const decode=base64=>Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+    async function load(bytes){
+        loadSavegameFiles([new File([bytes],'game_data.sav')]);
+        for(let attempt=0;attempt<200;attempt++){
+            if(tempFile && tempFile._u8array){await new Promise(resolve=>setTimeout(resolve,50));return}
+            await new Promise(resolve=>setTimeout(resolve,20));
+        }
+        throw new Error('Durability fixture failed to load');
+    }
+    const input=i=>document.getElementById('number-item'+i);
+    const raw=i=>tempFile.readU32(SavegameEditor._getItemQuantityOffset(i));
+    const first=category=>{
+        const row=Array.from(document.querySelectorAll('#container-'+category+' .row-items')).find(row=>SavegameEditor._isEquipment(SavegameEditor._loadItemName(Number(row.dataset.itemIndex))));
+        if(!row)throw new Error('Missing '+category+' fixture');
+        return Number(row.dataset.itemIndex);
+    };
+    const fresh=fixtures.find(item=>item.name==='game_data_simple_no_extra_bag_cell.sav');
+    await load(decode(fresh?fresh.data:originalBase64));
+    SavegameEditor.save();
+    const indices=['weapons','bows','shields'].map(first);
+    const initialRaw=[1,1001,0xffffffff];
+    indices.forEach((i,index)=>tempFile.writeU32(SavegameEditor._getItemQuantityOffset(i),initialRaw[index]));
+    const untouched=tempFile._u8array.slice();
+    await load(untouched);
+    equal(indices.map(i=>input(i).value),['0.01','10.01','42949672.95'],'Raw durability values are displayed divided by 100 without losing fractions or unusual values');
+    SavegameEditor.save();
+    equal(indices.map(raw),initialRaw,'Saving without edits preserves all raw durability values');
+    let changed=0;
+    for(let i=0;i<untouched.length;i++)if(tempFile._u8array[i]!==untouched[i])changed++;
+    equal(changed,0,'Saving without edits preserves all unrelated bytes');
+    const requested=['10','12.34','0.01'];
+    indices.forEach((i,index)=>{input(i).value=requested[index];input(i).dispatchEvent(new Event('change',{bubbles:true}))});
+    SavegameEditor.save();
+    equal(indices.map(raw),[1000,1234,1],'Edited durability is stored in hundredths');
+    await load(tempFile._u8array.slice());
+    equal(indices.map(i=>input(i).value),requested,'Decimal durability survives save and reimport');
+    const bow=indices[1];
+    SavegameEditor.editItem2(bow,'NormalArrow');
+    equal(input(bow).value,'1234','Converting equipment to an arrow preserves the raw value');
+    SavegameEditor.editItem2(bow,'Weapon_Bow_001');
+    equal(input(bow).value,'12.34','Converting back restores durability units');
+    for(const category of ['weapons','bows','shields']){
+        showTab(category);
+        if(SavegameEditor._getEquipmentCount(category)>=SavegameEditor._getEquipmentCapacity(category)){
+            const rows=Array.from(document.querySelectorAll('#container-'+category+' .row-items')).filter(row=>SavegameEditor._isEquipment(SavegameEditor._loadItemName(Number(row.dataset.itemIndex))));
+            SavegameEditor.removeItem(Number(rows.at(-1).dataset.itemIndex));
+        }
+        SavegameEditor.addItem();
+        const i=currentEditingItem;SavegameEditor._finishEditingItem();
+        equal(input(i).value,'1','A newly added '+category+' item starts at one durability unit');
+        SavegameEditor.save();equal(raw(i),100,'New equipment durability is stored as 100');
+    }
+    showTab('weapons');
+    const source=first('weapons');
+    input(source).value='12.34';input(source).dispatchEvent(new Event('change',{bubbles:true}));
+    const previousCount=document.querySelectorAll('.item-number').length;
+    SavegameEditor.copyItem(source);
+    equal(input(previousCount).value,'12.34','Copy preserves fractional durability');
+    SavegameEditor.save();equal(raw(previousCount),1234,'Copied fractional durability is saved correctly');
+    let arrow=Array.from(document.querySelectorAll('#container-bows .row-items')).find(row=>SavegameEditor.Constants.ARROW_IDS.includes(SavegameEditor._loadItemName(Number(row.dataset.itemIndex))));
+    if(!arrow){
+        showTab('bows');SavegameEditor.addItem();const i=currentEditingItem;
+        SavegameEditor.selectItem.value='NormalArrow';SavegameEditor._finishEditingItem();
+        arrow=SavegameEditor._getRowFromItemNumber(i);
+    }
+    const arrowIndex=Number(arrow.dataset.itemIndex);input(arrowIndex).value='65536';SavegameEditor.save();equal(raw(arrowIndex),65536,'Arrow quantities remain unscaled');
+    await load(decode(originalBase64));
+    return {checks};
+}
+
+async function obliteratorChecks(fixtures, originalBase64){
+    let checks=0;
+    const check=(value,message)=>{if(!value)throw new Error(message);checks++};
+    const equal=(a,b,message)=>check(JSON.stringify(a)===JSON.stringify(b),message+': '+JSON.stringify({actual:a,expected:b}));
+    const decode=base64=>Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+    async function load(bytes){
+        loadSavegameFiles([new File([bytes],'game_data.sav')]);
+        for(let attempt=0;attempt<200;attempt++){
+            if(tempFile && tempFile._u8array){await new Promise(resolve=>setTimeout(resolve,50));return}
+            await new Promise(resolve=>setTimeout(resolve,20));
+        }
+        throw new Error('Obliterator fixture failed to load');
+    }
+    const rows=()=>Array.from(document.querySelectorAll('#container-weapons .row-items')).filter(row=>SavegameEditor._loadItemName(Number(row.dataset.itemIndex))==='Weapon_Sword_503');
+    const fields=row=>{
+        const i=Number(row.dataset.itemIndex);
+        const slot=SavegameEditor._getItemModifierIndex(i,'weapons');
+        return [SavegameEditor._loadItemName(i),tempFile.readU32(SavegameEditor._getItemQuantityOffset(i)),tempFile.readU32(SavegameEditor.Offsets.FLAGS_WEAPON+slot*8),tempFile.readU32(SavegameEditor.Offsets.FLAGSV_WEAPON+slot*8)];
+    };
+    const expected=[['Weapon_Sword_503',4000,445,120],['Weapon_Sword_503',100,445,120]];
+    for(const fixture of fixtures.filter(item=>/game_data_master_sword_(150|180)\.sav$/.test(item.name))){
+        await load(decode(fixture.data));
+        equal(rows().map(fields),expected,'The two original 503 records match the preset data');
+        check(rows().every(row=>!row.querySelector('.obliterator-presets')),'Imported 503 items have no preset controls');
+        check(rows().every(row=>row.querySelector('.item-name').textContent.includes('剧情版 503')),'Imported 503 items have a distinct name');
+        check(rows().every(row=>row.querySelector('select[id^="select-modifier-"]').selectedOptions[0].textContent==='附魔'),'Existing 0x1bd values use the requested name');
+    }
+    const fresh=fixtures.find(item=>item.name==='game_data_simple_no_extra_bag_cell.sav');
+    await load(decode(fresh?fresh.data:originalBase64));
+    showTab('weapons');
+    if(SavegameEditor._getEquipmentCount('weapons')>=SavegameEditor._getEquipmentCapacity('weapons')){
+        const equipment=document.querySelectorAll('#container-weapons .row-items');
+        SavegameEditor.removeItem(Number(equipment[equipment.length-1].dataset.itemIndex));
+    }
+    SavegameEditor.addItem();
+    check(Array.from(SavegameEditor.selectItem.options).some(option=>option.value==='Weapon_Sword_503'),'The cutscene sword is selectable when adding');
+    SavegameEditor.selectItem.value='Weapon_Sword_503';SavegameEditor._finishEditingItem();
+    let row=rows().at(-1);
+    check(!!row && !row.querySelector('.obliterator-presets'),'Selecting 503 does not add preset controls');
+    check(row.querySelector('img').getAttribute('src').includes('Weapon_Sword.png'),'503 uses a visible sword sprite');
+    SavegameEditor.save();
+    const baseline=tempFile._u8array.slice();
+    const i=Number(row.dataset.itemIndex);
+    const slot=SavegameEditor._getItemModifierIndex(i,'weapons');
+    const allowed=[SavegameEditor._getItemQuantityOffset(i),SavegameEditor.Offsets.FLAGS_WEAPON+slot*8,SavegameEditor.Offsets.FLAGSV_WEAPON+slot*8];
+    for(const wanted of expected){
+        const selector=row.querySelector('select[id^="select-modifier-weapons-"]');
+        check(Array.from(selector.options).filter(option=>option.value==='445' && option.textContent==='附魔').length===1,'The named enchantment is available exactly once');
+        selector.value='445';
+        row.querySelector('input[id^="number-modifier-weapons-value-"]').value='120';
+        row.querySelector('input[id^="number-item"]').value=String(wanted[1]/100);
+        SavegameEditor.save();
+        equal(fields(row),wanted,'Manual editing writes the selected ID, durability, modifier and value');
+        let unrelated=0;
+        for(let offset=0;offset<baseline.length;offset++)if(baseline[offset]!==tempFile._u8array[offset] && !allowed.some(start=>offset>=start && offset<start+4))unrelated++;
+        equal(unrelated,0,'Manual editing preserves all unrelated save bytes');
+    }
+    await load(tempFile._u8array.slice());
+    row=rows().at(-1);
+    equal(fields(row),expected[1],'Manual values survive save and reimport');
+    const firstWeapon=document.querySelector('#container-weapons .row-items');
+    SavegameEditor.removeItem(Number(firstWeapon.dataset.itemIndex));
+    row=rows().at(-1);
+    row.querySelector('input[id^="number-item"]').value='40';SavegameEditor.save();
+    equal(fields(row),expected[0],'Manual editing still addresses the correct row after reindexing');
+    SavegameEditor.editItem2(Number(row.dataset.itemIndex),'Weapon_Sword_001');
+    check(!row.querySelector('.obliterator-presets'),'Changing away from 503 has no preset controls');
+    await load(decode(originalBase64));
+    return {checks};
+}
+
+async function selectorFilteringChecks(base64){
+    let checks=0;
+    const check=(value,message)=>{if(!value)throw new Error(message);checks++};
+    const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+    async function load(){
+        loadSavegameFiles([new File([bytes],'game_data.sav')]);
+        for(let i=0;i<200;i++){if(tempFile && tempFile._u8array){await new Promise(r=>setTimeout(r,50));return}await new Promise(r=>setTimeout(r,20))}
+        throw new Error('Selector fixture failed to load');
+    }
+    await load();
+    const allGroups=Object.keys(SavegameEditor.selectItem.categories);
+    for(const category of ['weapons','bows','shields']){
+        showTab(category);
+        const equipment=Array.from(document.querySelectorAll('#container-'+category+' .row-items')).filter(row=>SavegameEditor._isEquipment(SavegameEditor._loadItemName(Number(row.dataset.itemIndex))));
+        check(equipment.length>0,'Equipment fixture exists for '+category);
+        if(SavegameEditor._getEquipmentCount(category)>=SavegameEditor._getEquipmentCapacity(category))
+            SavegameEditor.removeItem(Number(equipment.at(-1).dataset.itemIndex));
+        SavegameEditor.addItem();
+        const selector=SavegameEditor.selectItem;
+        check(selector.isConnected,'Adding '+category+' opens the item selector');
+        check(selector.querySelectorAll('optgroup').length===1 && selector.firstElementChild===selector.categories[category],'Only the current category group is present');
+        check(Array.from(selector.options).length>0 && Array.from(selector.options).every(option=>SavegameEditor._getItemCategory(option.value)===category),'All available options belong to '+category);
+        if(category==='bows')check(SavegameEditor.Constants.ARROW_IDS.every(id=>Array.from(selector.options).some(option=>option.value===id)),'The bow category retains all six arrow types');
+        const rowIndex=currentEditingItem;
+        const chosen=Array.from(selector.options).find(option=>!option.disabled && option.value!==selector.value);
+        if(chosen)selector.value=chosen.value;
+        const selected=selector.value;
+        SavegameEditor._finishEditingItem();
+        check(SavegameEditor._loadItemName(rowIndex)===selected,'The selected new item is saved');
+        check(selector.querySelectorAll('optgroup').length===allGroups.length,'All groups return after finishing');
+        SavegameEditor.editItem(rowIndex);
+        check(selector.querySelectorAll('optgroup').length===allGroups.length,'Editing an existing item retains cross-category choices');
+        SavegameEditor._finishEditingItem();
+    }
+    showTab('weapons');
+    const weapons=Array.from(document.querySelectorAll('#container-weapons .row-items'));
+    if(SavegameEditor._getEquipmentCount('weapons')>=SavegameEditor._getEquipmentCapacity('weapons'))SavegameEditor.removeItem(Number(weapons.at(-1).dataset.itemIndex));
+    SavegameEditor.addItem();
+    check(SavegameEditor.selectItem.querySelectorAll('optgroup').length===1,'A new weapon starts with filtered choices');
+    await load();
+    check(currentEditingItem===null && SavegameEditor.selectItem.querySelectorAll('optgroup').length===allGroups.length,'Reimport discards the old pending selection and restores categories');
+    return {checks};
+}
+
+async function runeChecks(fixtures, originalBase64){
+    let checks=0;
+    const check=(value,message)=>{if(!value)throw new Error(message);checks++};
+    const equal=(a,b,message)=>check(JSON.stringify(a)===JSON.stringify(b),message+': '+JSON.stringify({actual:a,expected:b}));
+    const original=Uint8Array.from(atob(originalBase64),c=>c.charCodeAt(0));
+    async function load(bytes){
+        loadSavegameFiles([new File([bytes],'game_data.sav')]);
+        for(let i=0;i<200;i++){if(tempFile && tempFile._u8array && document.getElementById('icon0')){await new Promise(r=>setTimeout(r,40));return}await new Promise(r=>setTimeout(r,20))}
+        throw new Error('Rune fixture failed to load');
+    }
+    const keys=Object.keys(SavegameEditor.Constants.RUNES);
+    const field=key=>document.getElementById('rune-'+key);
+    const state=()=>keys.map(key=>field(key).checked);
+    const toggle=(key,value)=>{field(key).checked=value;field(key).dispatchEvent(new Event('change',{bubbles:true}))};
+    const read=()=>keys.map(key=>tempFile.readU32(SavegameEditor.Offsets[SavegameEditor.Constants.RUNES[key]]));
+    for(const fixture of fixtures){
+        await load(Uint8Array.from(atob(fixture.data),c=>c.charCodeAt(0)));
+        const expected=fixture.name==='game_data_simple_no_extra_bag_cell.sav'?0:1;
+        equal(read(),keys.map(()=>expected),'Rune flags match the supplied early/advanced save');
+        equal(state(),keys.map(()=>!!expected),'Switches reflect the imported save');
+        SavegameEditor.save();
+        equal(read(),keys.map(()=>expected),'Saving untouched rune settings preserves flags');
+    }
+    const fresh=fixtures.find(fixture=>fixture.name==='game_data_simple_no_extra_bag_cell.sav');
+    if(fresh){
+        await load(Uint8Array.from(atob(fresh.data),c=>c.charCodeAt(0)));
+        SavegameEditor.save();
+        const baseline=tempFile._u8array.slice();
+        const allowed=keys.map(key=>SavegameEditor.Offsets[SavegameEditor.Constants.RUNES[key]]);
+        for(const key of ['magnet','ice','camera','bombPlus','stasisPlus'])toggle(key,true);
+        equal(state(),keys.map(()=>true),'Enabling upgrades also enables their base ability');
+        SavegameEditor.save();
+        equal(read(),keys.map(()=>1),'All seven ability flags save independently');
+        let unrelated=0;
+        for(let i=0;i<baseline.length;i++)if(baseline[i]!==tempFile._u8array[i] && !allowed.some(start=>i>=start && i<start+4))unrelated++;
+        equal(unrelated,0,'Rune edits preserve every unrelated save byte');
+        await load(tempFile._u8array.slice());
+        equal(state(),keys.map(()=>true),'Runes survive save and reimport');
+        toggle('bomb',false);toggle('stasis',false);
+        check(!field('bombPlus').checked && !field('stasisPlus').checked,'Disabling base abilities also disables upgrades');
+        SavegameEditor.save();
+        equal(read(),[1,0,0,1,0,0,1],'Disabling base runes saves both flags');
+        tempFile.writeU32(SavegameEditor.Offsets.RUNE_BOMB_PLUS,1);
+        await load(tempFile._u8array.slice());
+        check(!field('bomb').checked && field('bombPlus').checked,'Nonstandard original combinations are visible');
+        const before=read();SavegameEditor.save();equal(read(),before,'Unmodified nonstandard combinations are preserved');
+        delete SavegameEditor.Offsets.RUNE_BOMB;
+        SavegameEditor._loadRunes();
+        check(field('bomb').disabled && field('bombPlus').disabled,'Missing base flag disables both base and upgrade controls');
+    }
+    await load(original);
+    return {checks,fixtures:fixtures.length};
+}
+
+async function extraFeatureChecks(base64){
+    const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+    const image=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aWQAAAAASUVORK5CYII='),c=>c.charCodeAt(0));
+    const wait=()=>new Promise(resolve=>setTimeout(resolve,100));
+    const check=(value,message)=>{if(!value)throw new Error(message)};
+    check(!document.querySelector('#tab-home #select-master-sword-level') && !!document.querySelector('#tab-weapons #select-master-sword-level'),'Master Sword level is only displayed on the weapons page');
+    check(document.querySelector('.sword-setting').textContent.includes('全局状态'),'The weapon page explains that the level is global');
+    loadSavegameFiles([new File([image],'caption.png',{type:'image/png'}),new File([bytes],'game_data.sav')]);
+    await wait();
+    check(!document.getElementById('save-capture').hidden,'Web selected screenshot should be displayed');
+    const row=document.querySelector('#container-shields .row-items');
+    const index=Number(row.dataset.itemIndex);
+    const select=row.querySelector('select[id^="select-modifier-"]');
+    const raw=row.querySelector('input[id^="number-modifier-"]');
+    const label=row.querySelector('.surf-factor');
+    const factor=label.querySelector('input');
+    select.value='128';select.dispatchEvent(new Event('change',{bubbles:true}));
+    check(!label.hidden,'Surfing modifier displays the factor');
+    factor.value='0.2';factor.dispatchEvent(new Event('change',{bubbles:true}));
+    check(raw.value==='200','A factor of 0.2 is stored as 200');
+    SavegameEditor.save();
+    const ordinal=SavegameEditor._getItemModifierIndex(index,'shields');
+    check(tempFile.readU32(SavegameEditor.Offsets.FLAGS_SHIELD+ordinal*8)===128,'Surf modifier flag is saved');
+    check(tempFile.readU32(SavegameEditor.Offsets.FLAGSV_SHIELD+ordinal*8)===200,'Surf factor is saved');
+    const saved=tempFile._u8array.slice();
+    loadSavegameFiles([new File([saved],'game_data.sav')]);await wait();
+    check(document.getElementById('save-capture').hidden,'Opening without screenshot clears previous screenshot');
+    const restored=document.querySelector('#container-shields .row-items .surf-factor');
+    check(!restored.hidden && restored.querySelector('input').value==='0.2','Surf factor survives reimport');
+    const restoredRow=restored.closest('.row-items');
+    const restoredSelect=restoredRow.querySelector('select[id^="select-modifier-"]');
+    restoredSelect.value='0';restoredSelect.dispatchEvent(new Event('change',{bubbles:true}));
+    check(restored.hidden,'Other modifiers hide the surf factor');
+    loadSavegameFiles([new File([bytes],'game_data.sav')]);await wait();
+    check(SavegameEditor.selectItem.querySelector('option[value="Weapon_Sword_071"]').disabled && SavegameEditor.selectItem.querySelector('option[value="Weapon_Sword_072"]').disabled,'Master Sword internal forms cannot be selected');
+    const weaponRow=document.querySelector('#container-weapons .row-items');
+    const weaponIndex=Number(weaponRow.dataset.itemIndex);
+    SavegameEditor._writeItemName(weaponIndex,'Weapon_Sword_072');
+    const internal=tempFile._u8array.slice();
+    SavegameEditor.editItem2(weaponIndex,'Weapon_Sword_070');
+    check(SavegameEditor._loadItemName(weaponIndex)==='Weapon_Sword_070','Internal form can be corrected to the inventory Master Sword');
+    let differences=0;
+    for(let i=0;i<internal.length;i++)if(internal[i]!==tempFile._u8array[i])differences++;
+    check(differences===1,'Repair from 072 to 070 preserves every other save byte');
+    let message='';const oldAlert=MarcDialogs.alert;MarcDialogs.alert=value=>message=value;
+    try{SavegameEditor.editItem2(weaponIndex,'Weapon_Sword_072')}finally{MarcDialogs.alert=oldAlert}
+    check(SavegameEditor._loadItemName(weaponIndex)==='Weapon_Sword_070' && message.includes('内部形态'),'Selecting an internal form is rejected');
+    loadSavegameFiles([new File([bytes],'game_data.sav')]);await wait();
+    return {surfFactor:true, screenshot:true, masterSword:true};
+}
+
+async function equipmentSettingsChecks(fixtures, originalBase64){
+    let checks=0;
+    const check=(value,message)=>{if(!value)throw new Error(message);checks++;};
+    const equal=(a,b,message)=>check(JSON.stringify(a)===JSON.stringify(b),message+': '+JSON.stringify({actual:a,expected:b}));
+    const original=Uint8Array.from(atob(originalBase64),c=>c.charCodeAt(0));
+    const importBytes=async bytes=>{
+        document.querySelectorAll('[id^="container-"]').forEach(container=>container.innerHTML='');
+        loadSavegameFromInput({files:[new File([bytes],'game_data.sav')]});
+        for(let attempt=0;attempt<200;attempt++){
+            if(document.getElementById('icon0'))return;
+            await new Promise(resolve=>setTimeout(resolve,20));
+        }
+        throw new Error('Timed out loading equipment settings fixture');
+    };
+    const field=id=>document.getElementById(id);
+    const value=key=>tempFile.readU32(SavegameEditor.Offsets[key]);
+    const change=(id,selected)=>{const control=field(id);control.value=String(selected);control.dispatchEvent(new Event('change',{bubbles:true}));};
+    const categories=['weapons','bows','shields'];
+    const expected={
+        'game_data_master_sword_150.sav':{level:30,attack:150,capacity:[20,13,20],count:[20,13,20]},
+        'game_data_master_sword_180.sav':{level:60,attack:180,capacity:[20,13,20],count:[20,13,20]},
+        'game_data_simple_no_extra_bag_cell.sav':{level:30,attack:null,capacity:[8,5,4],count:[3,1,1]}
+    };
+    const settingsKeys=['MASTER_SWORD_POWER','MASTER_SWORD_FULL','TRIAL_JUNIOR','TRIAL_MIDDLE','TRIAL_SENIOR','TRIAL_FINISH','TRIAL_ACTIVE','TRIAL_ACTIVE2','TRIAL_ACTIVE3','TRIAL_ACTIVATED','POUCH_WEAPONS','POUCH_BOWS','POUCH_SHIELDS'];
+    const presentKeys=()=>settingsKeys.filter(key=>typeof SavegameEditor.Offsets[key]==='number');
+    const snapshot=()=>Object.fromEntries(presentKeys().map(key=>[key,value(key)]));
+    for(const fixture of fixtures){
+        const bytes=Uint8Array.from(atob(fixture.data),c=>c.charCodeAt(0));
+        await importBytes(bytes);
+        const exp=expected[fixture.name];
+        equal(field('select-master-sword-level').value,String(exp.level),'The sword level matches '+fixture.name);
+        categories.forEach((category,index)=>{
+            equal(Number(field('select-pouch-'+category).value),exp.capacity[index],'The pouch capacity matches the supplied save');
+            equal(SavegameEditor._getEquipmentCount(category),exp.count[index],'The equipment count excludes arrows and matches the save');
+            check(field('capacity-'+category).textContent.includes(exp.count[index]+' / '+exp.capacity[index]),'The equipment tab displays occupied and available slots');
+        });
+        if(exp.attack!==null){
+            check(field('master-sword-preview').textContent.includes('基础 '+exp.level+' + 120 = '+exp.attack),'The +120 modifier is added to the sword base level');
+            const sword=Array.from(document.querySelectorAll('#container-weapons .item-number')).map(span=>Number(span.textContent.slice(1))).find(i=>SavegameEditor._loadItemName(i)==='Weapon_Sword_070');
+            equal(Number(field('select-modifier-weapons-'+sword).value),445,'The sword retains its original modifier flag');
+            equal(Number(field('number-modifier-weapons-value-'+sword).value),120,'The sword retains the +120 modifier value');
+        }else{
+            check(field('master-sword-preview').textContent.includes('没有大师之剑'),'A save without the sword is identified');
+        }
+        const before=snapshot();
+        SavegameEditor.save();
+        equal(snapshot(),before,'Saving without changing settings preserves all sword and pouch flags');
+    }
+    const base=fixtures.find(item=>item.name==='game_data_master_sword_150.sav');
+    const full=fixtures.find(item=>item.name==='game_data_master_sword_180.sav');
+    const fresh=fixtures.find(item=>item.name==='game_data_simple_no_extra_bag_cell.sav');
+    if(base){
+        await importBytes(Uint8Array.from(atob(base.data),c=>c.charCodeAt(0)));
+        SavegameEditor.save();
+        const baseline=tempFile._u8array.slice();
+        const allowed=presentKeys().filter(key=>!key.startsWith('POUCH_')).map(key=>SavegameEditor.Offsets[key]);
+        for(const level of [30,40,50,60]){
+            change('select-master-sword-level',level);
+            check(field('master-sword-preview').textContent.includes('基础 '+level+' + 120 = '+(level+120)),'The preview adds the existing modifier at each level');
+            SavegameEditor.save();
+            const expectedFlags={MASTER_SWORD_POWER:level-30,MASTER_SWORD_FULL:Number(level===60),TRIAL_JUNIOR:Number(level>=40),TRIAL_MIDDLE:Number(level>=50),TRIAL_SENIOR:Number(level>=60),TRIAL_FINISH:Number(level>=60),TRIAL_ACTIVE:Number(level>=40),TRIAL_ACTIVE2:Number(level>=50),TRIAL_ACTIVE3:Number(level>=60),TRIAL_ACTIVATED:1};
+            Object.entries(expectedFlags).forEach(([key,expected])=>equal(value(key),expected,'Sword level updates '+key));
+            const swordIndex=Array.from(document.querySelectorAll('#container-weapons .item-number')).map(span=>Number(span.textContent.slice(1))).find(i=>SavegameEditor._loadItemName(i)==='Weapon_Sword_070');
+            const ordinal=SavegameEditor._getItemModifierIndex(swordIndex,'weapons');
+            equal(tempFile.readU32(SavegameEditor.Offsets.FLAGS_WEAPON+ordinal*8),445,'Level changes preserve the original modifier code');
+            equal(tempFile.readU32(SavegameEditor.Offsets.FLAGSV_WEAPON+ordinal*8),120,'Level changes preserve the original +120 modifier');
+            let unrelated=0;
+            for(let offset=0;offset<baseline.length;offset++)if(baseline[offset]!==tempFile._u8array[offset] && !allowed.some(start=>offset>=start && offset<start+4))unrelated++;
+            equal(unrelated,0,'Sword level changes leave unrelated save bytes untouched');
+        }
+        await importBytes(tempFile._u8array.slice());
+        equal(field('select-master-sword-level').value,'60','Sword level survives reopening');
+        check(field('master-sword-preview').textContent.includes('= 180'),'Reopened sword still shows 180 with +120');
+        await importBytes(Uint8Array.from(atob(base.data),c=>c.charCodeAt(0)));
+        tempFile.writeU32(SavegameEditor.Offsets.MASTER_SWORD_POWER,7);
+        await importBytes(tempFile._u8array.slice());
+        equal(field('select-master-sword-level').value,'custom','Nonstandard sword values are displayed as custom');
+        const custom=snapshot();SavegameEditor.save();equal(snapshot(),custom,'An unedited custom level is never normalized on save');
+        change('select-master-sword-level',40);SavegameEditor.save();
+        equal(value('MASTER_SWORD_POWER'),10,'Selecting a normal level explicitly replaces the custom value');
+    }
+    if(full){
+        await importBytes(Uint8Array.from(atob(full.data),c=>c.charCodeAt(0)));
+        const alerts=[];const alert=MarcDialogs.alert;MarcDialogs.alert=message=>alerts.push(message);
+        try{
+            categories.forEach((category,index)=>{
+                const before=SavegameEditor._getEquipmentCount(category);
+                const row=document.querySelector('#container-'+category+' .row-items');
+                const i=Number(row.dataset.itemIndex);
+                SavegameEditor.copyItem(i);
+                equal(SavegameEditor._getEquipmentCount(category),before,'Copy is blocked when the pouch is full');
+                const fieldId='select-pouch-'+category;
+                change(fieldId,[8,5,4][index]);
+                equal(Number(field(fieldId).value),[20,13,20][index],'Capacity cannot be reduced below occupied slots');
+            });
+            equal(alerts.length,6,'Full and overfull operations each show an explanation');
+            const arrow=Array.from(document.querySelectorAll('#container-bows .row-items')).find(row=>!SavegameEditor._isEquipment(SavegameEditor._loadItemName(Number(row.dataset.itemIndex))));
+            const before=SavegameEditor._getEquipmentCount('bows');
+            const total=document.querySelectorAll('.item-number').length;
+            SavegameEditor.copyItem(Number(arrow.dataset.itemIndex));
+            equal(document.querySelectorAll('.item-number').length,total+1,'Arrows can be copied while the bow pouch is full');
+            equal(SavegameEditor._getEquipmentCount('bows'),before,'Arrows do not consume bow capacity');
+        }finally{MarcDialogs.alert=alert;}
+    }
+    if(fresh){
+        const bytes=Uint8Array.from(atob(fresh.data),c=>c.charCodeAt(0));
+        await importBytes(bytes);
+        const alerts=[];const alert=MarcDialogs.alert;MarcDialogs.alert=message=>alerts.push(message);
+        try{
+            for(const [index,category] of categories.entries()){
+                showTab(category);
+                const source=Number(document.querySelector('#container-'+category+' .row-items').dataset.itemIndex);
+                const minimum=[8,5,4][index];
+                for(let attempt=0;attempt<minimum && SavegameEditor._getEquipmentCount(category)<minimum;attempt++)SavegameEditor.copyItem(source);
+                equal(SavegameEditor._getEquipmentCount(category),minimum,'Copies fill the selected pouch to its limit');
+                SavegameEditor.copyItem(source);
+                equal(SavegameEditor._getEquipmentCount(category),minimum,'The next copy is blocked at the base limit');
+                change('select-pouch-'+category,minimum+1);
+                SavegameEditor.copyItem(source);
+                equal(SavegameEditor._getEquipmentCount(category),minimum+1,'Increasing capacity immediately allows one more item');
+                change('select-pouch-'+category,minimum);
+                equal(Number(field('select-pouch-'+category).value),minimum+1,'Reducing below the current count is rejected');
+                check(field('select-pouch-'+category).querySelector('option[value="'+minimum+'"]').disabled,'Insufficient capacities are disabled in the UI');
+            }
+            equal(alerts.length,6,'Base-limit and reduction checks show messages');
+        }finally{MarcDialogs.alert=alert;}
+        await importBytes(bytes);
+        categories.forEach((category,index)=>change('select-pouch-'+category,[20,13,20][index]));
+        SavegameEditor.save();
+        equal([value('POUCH_WEAPONS'),value('POUCH_BOWS'),value('POUCH_SHIELDS')],[20,13,20],'The three maximum capacities are written to their own flags');
+        await importBytes(tempFile._u8array.slice());
+        equal(categories.map(category=>Number(field('select-pouch-'+category).value)),[20,13,20],'Pouch capacities survive reopening');
+    }
+    await importBytes(original);
+    if(typeof SavegameEditor.Offsets.MASTER_SWORD_POWER!=='number'){
+        check(field('select-master-sword-level').disabled,'A version without trial fields disables sword editing');
+        const before=snapshot();SavegameEditor.save();equal(snapshot(),before,'Unsupported versions do not receive fabricated trial fields');
+    }
+    return {checks,fixtures:fixtures.map(item=>item.name)};
 }
 
 async function modifierCompatibilityChecks(base64){
@@ -390,7 +843,7 @@ async function browserChecks(base64, isUserMaterialFixture){
     for(const [category,title] of [['weapons','武器'],['bows','弓箭'],['shields','盾牌']]){
         showTab(category);
         const tab = document.getElementById('tab-'+category);
-        equal(tab.querySelector('h3').textContent,title,'Page title');
+        equal(tab.querySelector('h3').firstChild.textContent.trim(),title,'Page title');
         equal(tab.querySelectorAll('.item-list-header > span').length,5,'Column titles');
         const row = tab.querySelector('.row-items');
         const labels = tab.querySelector('.item-list-header').children;
@@ -585,7 +1038,7 @@ async function browserChecks(base64, isUserMaterialFixture){
         copyAndCompare(source.i);copied++;
     }
     const bowSource=allItems().find(item => /^Weapon_Bow_/.test(item.id));
-    while(allItems().filter(item => /^Weapon_Bow_/.test(item.id)).length<SavegameEditor._getModifierCapacity('bows')){
+    while(allItems().filter(item => /^Weapon_Bow_/.test(item.id)).length<SavegameEditor._getEquipmentCapacity('bows')){
         copyAndCompare(bowSource.i);copied++;
     }
     for(const id of arrowIds){
@@ -614,7 +1067,7 @@ async function browserChecks(base64, isUserMaterialFixture){
     const originalAlert=MarcDialogs.alert;
     MarcDialogs.alert=message => alerts.push(message);
     try{
-        const capacity=SavegameEditor._getModifierCapacity('weapons');
+        const capacity=SavegameEditor._getEquipmentCapacity('weapons');
         while(allItems().filter(item => SavegameEditor._getItemCategory(item.id)==='weapons').length<capacity){
             copyAndCompare(zeroSource.i);copied++;
         }

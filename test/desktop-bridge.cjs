@@ -27,6 +27,7 @@ window.__TAURI__ = {
     core: {
         invoke: function(command, args){
             (window.__INVOKES__ = window.__INVOKES__ || []).push({command: command, args: args});
+            if(command==='read_save_capture') return Promise.resolve(window.__NO_CAPTURE__ ? null : Array.from(Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aWQAAAAASUVORK5CYII='), c=>c.charCodeAt(0))));
             return Promise.resolve('/tmp/botw-opened.sav.bak');
         }
     },
@@ -145,6 +146,9 @@ async function main(){
     assert.equal(await evaluate('window.__READ_PATH__'), openedPath);
     assert.equal(await evaluate('getComputedStyle(document.getElementById("the-editor")).display'), 'block', 'Editor should be visible after open.');
     assert.equal(await evaluate('document.querySelectorAll(".item-number").length > 0'), true, 'Items should load.');
+    await evaluate('new Promise(resolve=>setTimeout(resolve,100))');
+    assert.equal(await evaluate('!document.getElementById("save-capture").hidden'), true, 'Sibling screenshot is shown.');
+    assert.ok((await evaluate('window.__INVOKES__')).some(entry => entry.command==='read_save_capture' && entry.args.path===openedPath), 'Capture lookup uses the opened save path.');
 
     // Modify a value, then overwrite the opened file.
     await evaluate('document.getElementById("number-rupees").value="4242"');
@@ -173,6 +177,7 @@ async function main(){
     assert.equal(await evaluate('window.__BOTW_DESKTOP__.getPath()'), saveAsPath);
     await evaluate('closeFile()');
     assert.equal(await evaluate('window.__BOTW_DESKTOP__.getPath()'), null);
+    assert.equal(await evaluate('document.getElementById("save-capture").hidden'), true, 'Closing clears the screenshot.');
 
     // External links are handed to the system opener.
     await evaluate('document.querySelector("#tab-about a[href^=\\"https://github.com\\"]").click()');

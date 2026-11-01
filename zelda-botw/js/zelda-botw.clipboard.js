@@ -50,9 +50,9 @@ BOTW_Clipboard = {
             var itemId = itemData[this.clipboardFieldNames.ITEM_ID];
             var category = SavegameEditor._getItemCategory(itemId);
             var categorySingular = category.replace(/s$/,"");
+            SavegameEditor._writeItemName(itemNumber,itemId);
             var row = SavegameEditor._createItemRow(itemNumber, category);
             document.getElementById('container-'+category).appendChild(row);
-            SavegameEditor._writeItemName(itemNumber,itemId);
 
             SavegameEditor._setItemNameInDoc(itemNumber, itemData[this.clipboardFieldNames.ITEM_NAME]);
             SavegameEditor._setItemDurabilityInDoc(itemNumber, itemData[this.clipboardFieldNames.ITEM_STOCK_OR_DURABILITY]);

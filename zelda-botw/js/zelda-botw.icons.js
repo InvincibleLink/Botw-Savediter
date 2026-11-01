@@ -112,6 +112,8 @@ var BOTW_Icons=(function(){
 			}else if(match=itemNameId.match(/^Weapon_(Sword|Lsword|Spear|Bow|Shield)_([0-9]{3})/)){
 				fileName='Weapon_'+match[1];
 				id=match[2];
+				/* The available sprite sheet contains the trial version of this sword. */
+				if(itemNameId==='Weapon_Sword_503')id='502';
 			}else{
 				fileName='Other';
 				id=itemNameId;

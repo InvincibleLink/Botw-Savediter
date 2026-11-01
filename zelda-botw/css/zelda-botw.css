@@ -701,6 +701,13 @@ button.active > i.tab-icon.about {
     max-width: 100%
 }
 
+#header-top .row { display: flex; align-items: center; justify-content: space-between; gap: 16px }
+.save-capture { width: 160px; height: 90px; object-fit: cover; border: 2px solid #b99f65; border-radius: 4px; flex: none }
+.save-capture[hidden] { display: none }
+.surf-factor { display: block; margin-top: 5px; font-size: 0.85em }
+.surf-factor[hidden] { display: none }
+.surf-factor input { width: 80px; margin-left: 5px }
+
 /* toolbar groups: tabs scroll on narrow screens, actions stay reachable */
 .nav {
     display: flex;
@@ -1136,9 +1143,12 @@ button.no-text.with-icon:before {
     }
 
     #header-top .row {
+        flex-wrap: wrap;
         padding-left: 12px;
         padding-right: 12px
     }
+
+    .save-capture { margin: 0 auto; width: 128px; height: 72px }
 
     #header .header-logo {
         width: 100%;
@@ -1636,6 +1646,21 @@ span.tips {
     margin-left: 44px;
 }
 
+.equipment-capacity, .home-setting-detail {
+    color: #d3c5a2;
+    font-size: 13px;
+    font-weight: normal;
+}
+
+.sword-setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 16px 44px }
+.sword-setting > div { flex: 1 1 240px; min-width: 0 }
+.sword-setting select { width: 160px; max-width: 100% }
+
+.home-setting-detail {
+    display: block;
+    width: 100%;
+}
+
 .equipment-list .item-number, .inventory-list .item-number {
     position: absolute;
     top: 0;
@@ -1735,6 +1760,7 @@ span.tips {
     grid-template-columns: minmax(0, 1fr) 90px;
     gap: 8px;
 }
+
 
 .equipment-tab .row-items > .c3 > select,
 .equipment-tab .row-items > .c3 > input {

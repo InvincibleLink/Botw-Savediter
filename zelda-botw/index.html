@@ -62,6 +62,7 @@
         <div class="row wrapper padding-vertical">
             <h1>《塞尔达传说：荒野之息》存档编辑器</h1>
             <div class="header-logo"><img alt="logo" src="./assets/logo.svg"/></div>
+            <img id="save-capture" class="save-capture" alt="存档截图" hidden/>
         </div>
     </div>
     <!-- 导航栏 -->
@@ -125,6 +126,18 @@
             <div class="seven columns"><label for="number-mons">怪币｜怪物商店使用</label></div>
             <div class="two columns"><input id="number-mons" class="full-width w200" type="text"/></div>
         </div>
+        <div class="row row-items">
+            <div class="seven columns"><label for="select-pouch-weapons">武器背包格数</label></div>
+            <div class="two columns w200"><select id="select-pouch-weapons" class="full-width"></select></div>
+        </div>
+        <div class="row row-items">
+            <div class="seven columns"><label for="select-pouch-bows">弓背包格数</label></div>
+            <div class="two columns w200"><select id="select-pouch-bows" class="full-width"></select></div>
+        </div>
+        <div class="row row-items">
+            <div class="seven columns"><label for="select-pouch-shields">盾牌背包格数</label></div>
+            <div class="two columns w200"><select id="select-pouch-shields" class="full-width"></select></div>
+        </div>
         <!-- 英杰之力 -->
         <!-- 乌尔波扎 -->
         <div class="row row-items">
@@ -143,7 +156,7 @@
         </div>
         <!-- 摩托车 -->
         <div class="row row-items" id="row-motorcycle">
-            <div class="seven columns"><label for="checkbox-motorcycle">摩托车</label></div>
+            <div class="seven columns"><label for="checkbox-motorcycle">摩托车</label><span class="home-setting-detail">早期存档可能需要先在游戏中正常获得一次能力，才能打开能力快捷菜单。</span></div>
             <div class="two columns text-right">
                 <input id="checkbox-motorcycle" type="checkbox" value="1"/>
                 <label for='checkbox-motorcycle'> </label>
@@ -233,6 +246,15 @@
                 <div class="three columns"><select class="w200" id="select-pos-map"></select></div>
             </div>
         </div>
+        <h3 class="border-green">希卡之石能力</h3>
+        <p class="home-setting-detail">早期存档可能仍需在游戏中正常获得一次能力，才能打开能力快捷菜单；修改能力不会完成神庙或任务。</p>
+        <div class="row row-items"><div class="seven columns"><label for="rune-magnet">磁力抓取器</label></div><div class="two columns text-right"><input id="rune-magnet" type="checkbox"/><label for="rune-magnet"> </label></div></div>
+        <div class="row row-items"><div class="seven columns"><label for="rune-bomb">遥控炸弹（圆形及方形）</label></div><div class="two columns text-right"><input id="rune-bomb" type="checkbox"/><label for="rune-bomb"> </label></div></div>
+        <div class="row row-items"><div class="seven columns"><label for="rune-bombPlus">遥控炸弹＋</label></div><div class="two columns text-right"><input id="rune-bombPlus" type="checkbox"/><label for="rune-bombPlus"> </label></div></div>
+        <div class="row row-items"><div class="seven columns"><label for="rune-ice">制冰器</label></div><div class="two columns text-right"><input id="rune-ice" type="checkbox"/><label for="rune-ice"> </label></div></div>
+        <div class="row row-items"><div class="seven columns"><label for="rune-stasis">静止器</label></div><div class="two columns text-right"><input id="rune-stasis" type="checkbox"/><label for="rune-stasis"> </label></div></div>
+        <div class="row row-items"><div class="seven columns"><label for="rune-stasisPlus">静止器＋</label></div><div class="two columns text-right"><input id="rune-stasisPlus" type="checkbox"/><label for="rune-stasisPlus"> </label></div></div>
+        <div class="row row-items"><div class="seven columns"><label for="rune-camera">照相机</label></div><div class="two columns text-right"><input id="rune-camera" type="checkbox"/><label for="rune-camera"> </label></div></div>
         <!-- 完成度 -->
         <h3 class="border-blue">完成度</h3>
         <!-- 克洛洛的果实 -->
@@ -297,7 +319,11 @@
     </div>
     <!-- 选项卡：武器 -->
     <div id="tab-weapons" class="equipment-tab">
-        <h3>武器</h3>
+        <h3>武器 <span id="capacity-weapons" class="equipment-capacity"></span></h3>
+        <div class="sword-setting">
+            <div><label for="select-master-sword-level">大师之剑等级（当前存档）</label><span id="master-sword-preview" class="home-setting-detail"></span><span class="home-setting-detail">剑之试炼等级是存档全局状态；游戏会合并重复的大师之剑。</span></div>
+            <select id="select-master-sword-level"><option value="30">30 · 未完成</option><option value="40">40 · 初阶完成</option><option value="50">50 · 中阶完成</option><option value="60">60 · 终阶完成</option></select>
+        </div>
         <div class="equipment-list">
             <div class="item-list-header"><span>图标</span><span>武器名称</span><span>修饰词条 / 修饰值</span><span>耐久度</span><span>操作</span></div>
             <div id="container-weapons"></div>
@@ -305,7 +331,7 @@
     </div>
     <!-- 选项卡：弓箭 -->
     <div id="tab-bows" class="equipment-tab">
-        <h3>弓箭</h3>
+        <h3>弓箭 <span id="capacity-bows" class="equipment-capacity"></span></h3>
         <div class="equipment-list">
             <div class="item-list-header"><span>图标</span><span>弓箭名称</span><span>修饰词条 / 修饰值</span><span>耐久度 / 数量</span><span>操作</span></div>
             <div id="container-bows"></div>
@@ -313,7 +339,7 @@
     </div>
     <!-- 选项卡：盾 -->
     <div id="tab-shields" class="equipment-tab">
-        <h3>盾牌</h3>
+        <h3>盾牌 <span id="capacity-shields" class="equipment-capacity"></span></h3>
         <div class="equipment-list">
             <div class="item-list-header"><span>图标</span><span>盾牌名称</span><span>修饰词条 / 修饰值</span><span>耐久度</span><span>操作</span></div>
             <div id="container-shields"></div>

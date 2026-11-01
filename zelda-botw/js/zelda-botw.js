@@ -21,6 +21,8 @@ SavegameEditor={
 		DELETABLE_CATEGORIES:['weapons','bows','shields','clothes','materials','food'],
 		COPYABLE_CATEGORIES:['weapons','bows','shields'],
 		ARROW_IDS:['NormalArrow','FireArrow','IceArrow','ElectricArrow','BombArrow_A','AncientArrow'],
+		POUCH_LIMITS:{weapons:{min:8,max:20,offset:'POUCH_WEAPONS',label:'武器'},bows:{min:5,max:13,offset:'POUCH_BOWS',label:'弓'},shields:{min:4,max:20,offset:'POUCH_SHIELDS',label:'盾牌'}},
+		RUNES:{magnet:'RUNE_MAGNET',bomb:'RUNE_BOMB',bombPlus:'RUNE_BOMB_PLUS',ice:'RUNE_ICE',stasis:'RUNE_STASIS',stasisPlus:'RUNE_STASIS_PLUS',camera:'RUNE_CAMERA'},
 
 		//缺少版本：1.1.1、1.1.2 和 1.4.1
 		VERSION:				['v1.0', 'v1.1', 'v1.2', 'v1.3', 'v1.3.1', 'Kiosk', 'v1.3.3','v1.3.4', 'v1.4',  'v1.5',  'v1.5*',  'v1.6',  'v1.6*', 'v1.6**','v1.6***'],
@@ -32,45 +34,65 @@ SavegameEditor={
 
 	/* 哈希 */
 	Hashes:[
+		0x02df9aee, 'TRIAL_ACTIVE3',
 		0x0bee9e46, 'MAP',
 		0x0cbf052a, 'FLAGS_BOW',
+		0x191bccf9, 'RUNE_BOMB',
+		0x19f682c4, 'TRIAL_MIDDLE',
 		0x1e3fd294, 'FLAGSV_BOW',
 		0x22a510d1, 'COOK_MATERIAL2',
 		0x23149bf8, 'RUPEES',
 		0x2906f327, 'MAX_HEARTS',
+		0x2a41a91d, 'TRIAL_SENIOR',
+		0x2fc0d2ab, 'POUCH_SHIELDS',
 		0x333aa6e5, 'HORSE_SADDLES',
+		0x391c82a9, 'TRIAL_ACTIVATED',
 		0x3adff047, 'MAX_STAMINA',
 		0x441b7231, 'DEFEATED_MOLDUGA_COUNTER',
 		0x54679940, 'DEFEATED_HINOX_COUNTER',
 		0x55a22047, 'COOK_MATERIAL3',
 		0x57ee221d, 'FLAGS_WEAPON',
+		0x5992b256, 'RUNE_ICE',
 		0x5f283289, 'ITEMS',
+		0x604c3bae, 'RUNE_BOMB_PLUS',
 		0x6150c6be, 'HORSE_REINS',
 		0x698266be, 'DEFEATED_TALUS_COUNTER',
 		0x69f17e8a, 'FLAGSV_SHIELD',
 		0x6a09fc59, 'ITEMS_QUANTITY',
+		0x6e786dcc, 'TRIAL_JUNIOR',
 		0x73c29681, 'PLAYTIME',
+		0x7504085d, 'RUNE_STASIS',
+		0x75d8aa78, 'TRIAL_ACTIVE2',
+		0x795e7bbc, 'RUNE_MAGNET',
+		0x7b248982, 'MASTER_SWORD_POWER',
 		0x7b74e117, 'HORSE_NAMES',
 		0x824892be, 'ITEMS_EQUIPPED',
 		0x88929993, 'COOK_EFFECT1',
 		0x8a94e07a, 'KOROK_SEED_COUNTER',
+		0x8c270c56, 'POUCH_WEAPONS',
+		0x8fcffc54, 'MASTER_SWORD_FULL',
 		0x9383490e, 'MapApp_MapIconNo',
 		0x97f925c3, 'RELIC_GERUDO',
 		0x982ba201, 'HORSE_POSITION',
 		0x9c6cfd3f, 'HORSE_MANES',
+		0x9ca3d1c1, 'RUNE_STASIS_PLUS',
 		0xa40ba103, 'PLAYER_POSITION',
 		0xa6d926bc, 'FLAGSV_WEAPON',
 		0xbbac416b, 'COOK_MATERIAL1',
+		0xbd6394d6, 'TRIAL_ACTIVE',
 		0xc247b696, 'HORSE_TYPES',
 		0xc5238d2b, 'FLAGS_SHIELD',
 		0xc9328299, 'MOTORCYCLE', /* IsGet_Obj_Motorcycle */
 		0xcbc6b5e4, 'COOK_MATERIAL4',
 		0xccab71fd, 'COOK_MATERIAL0',
 		0xce7afed3, 'MONS',
+		0xd6b483cc, 'TRIAL_FINISH',
 		0xd913b769, 'MAPTYPE',
 		0xe1a0ca54, 'HORSE_BONDS', /* max=0x3f80 */
+		0xe7ce4453, 'POUCH_BOWS',
 		0xea9def3f, 'MapApp_MapIconPos',
 		0xf1cf4807, 'RELIC_GORON',
+		0xf7dd3e03, 'RUNE_CAMERA',
 		0xfda0cde4, 'RELIC_RITO',
 		0xff95a905, 'COOK_EFFECT0'
 	],
@@ -270,6 +292,27 @@ SavegameEditor={
 	_getItemQuantityOffset:function(i){
 		return this.Offsets.ITEMS_QUANTITY+i*0x08;
 	},
+	_configureItemValueInput:function(field,itemId,rawValue){
+		if(this._isEquipment(itemId)){
+			field.dataset.durabilityUnit='1';
+			field.minValue=0;
+			field.maxValue=Math.max(65535,rawValue/100);
+			field.value=String(rawValue/100);
+			field.inputMode='decimal';
+			field.title='装备耐久：显示值乘以 100 后写入存档，最小精度为 0.01。';
+		}else{
+			delete field.dataset.durabilityUnit;
+			field.minValue=0;
+			field.maxValue=this._getItemMaximumQuantity(itemId);
+			field.value=String(rawValue);
+			field.inputMode='numeric';
+			field.removeAttribute('title');
+		}
+	},
+	_getItemRawValueFromDoc:function(i,itemId){
+		var value=getValue('item'+i);
+		return this._isEquipment(itemId) ? Math.round(value*100) : value;
+	},
 	_getItemRow:function(i){
 		return getField('number-item'+i).parentElement.parentElement
 	},
@@ -287,6 +330,177 @@ SavegameEditor={
 	},
 	_getModifierCapacity:function(category){
 		return this._getArrayRecordCount(this._getModifierOffset1(category));
+	},
+	_loadRunes:function(){
+		var self=this;
+		Object.keys(this.Constants.RUNES).forEach(function(rune){
+			var field=document.getElementById('rune-'+rune);
+			var offset=self.Offsets[self.Constants.RUNES[rune]];
+			field.disabled=typeof offset!=='number';
+			field.checked=!field.disabled && tempFile.readU32(offset)!==0;
+			field.dataset.dirty='0';
+		});
+		[['bomb','bombPlus'],['stasis','stasisPlus']].forEach(function(pair){
+			if(document.getElementById('rune-'+pair[0]).disabled)document.getElementById('rune-'+pair[1]).disabled=true;
+		});
+	},
+	_changeRune:function(rune){
+		var field=document.getElementById('rune-'+rune);
+		field.dataset.dirty='1';
+		var bases={bombPlus:'bomb',stasisPlus:'stasis'};
+		var upgrades={bomb:'bombPlus',stasis:'stasisPlus'};
+		var other=bases[rune] && field.checked ? document.getElementById('rune-'+bases[rune]) :
+			upgrades[rune] && !field.checked ? document.getElementById('rune-'+upgrades[rune]) : null;
+		if(other && !other.disabled && other.checked!==field.checked){other.checked=field.checked;other.dataset.dirty='1';}
+	},
+	_saveRunes:function(){
+		var self=this;
+		Object.keys(this.Constants.RUNES).forEach(function(rune){
+			var field=document.getElementById('rune-'+rune);
+			if(!field.disabled && field.dataset.dirty==='1'){
+				tempFile.writeU32(self.Offsets[self.Constants.RUNES[rune]],field.checked?1:0);
+				field.dataset.dirty='0';
+			}
+		});
+	},
+	_getEquipmentCount:function(category, exceptIndex){
+		var count=0;
+		for(var i=0; i<this.Constants.MAX_ITEMS; i++){
+			var itemId=this._loadItemName(i);
+			if(!itemId)
+				break;
+			if(i!==exceptIndex && this._isEquipment(itemId) && this._getItemCategory(itemId)===category)
+				count++;
+		}
+		return count;
+	},
+	_getPouchCapacity:function(category){
+		var field=document.getElementById('select-pouch-'+category);
+		if(field && !field.disabled && field.value!=='')
+			return Number(field.value);
+		return this._getModifierCapacity(category);
+	},
+	_getEquipmentCapacity:function(category){
+		return Math.min(this._getPouchCapacity(category), this._getModifierCapacity(category));
+	},
+	_canAddEquipment:function(itemId, exceptIndex){
+		if(!this._isEquipment(itemId))
+			return true;
+		var category=this._getItemCategory(itemId);
+		return this._getEquipmentCount(category, exceptIndex)<this._getEquipmentCapacity(category);
+	},
+	_updatePouchControls:function(){
+		var self=this;
+		Object.keys(this.Constants.POUCH_LIMITS).forEach(function(category){
+			var field=document.getElementById('select-pouch-'+category);
+			var count=self._getEquipmentCount(category);
+			var summary=document.getElementById('capacity-'+category);
+			summary.textContent=field.disabled?' · 已有 '+count+' 件': ' · 已用 '+count+' / '+field.value+' 格';
+			Array.from(field.options).forEach(function(option){
+				if(!option.dataset.custom)
+					option.disabled=Number(option.value)<count;
+			});
+		});
+	},
+	_onPouchChange:function(category){
+		var field=document.getElementById('select-pouch-'+category);
+		var config=this.Constants.POUCH_LIMITS[category];
+		var value=Number(field.value);
+		var count=this._getEquipmentCount(category);
+		if(!Number.isInteger(value) || value<config.min || value>config.max || value<count){
+			field.value=field.dataset.lastValue;
+			MarcDialogs.alert('当前已有 '+count+' 件'+config.label+'，请先删除多余装备再缩小背包。');
+			return;
+		}
+		field.dataset.lastValue=String(value);
+		field.dataset.dirty='1';
+		this._updatePouchControls();
+	},
+	_loadEquipmentSettings:function(){
+		var self=this;
+		Object.keys(this.Constants.POUCH_LIMITS).forEach(function(category){
+			var config=self.Constants.POUCH_LIMITS[category];
+			var field=document.getElementById('select-pouch-'+category);
+			field.innerHTML='';
+			field.disabled=typeof self.Offsets[config.offset]!=='number';
+			if(field.disabled){
+				field.add(new Option('当前存档无格数数据',''));
+			}else{
+				for(var value=config.min; value<=config.max; value++)
+					field.add(new Option(value+' 格', String(value)));
+				var raw=tempFile.readU32(self.Offsets[config.offset]);
+				if(raw<config.min || raw>config.max){
+					var custom=new Option('当前值 '+raw+' 格（自定义）', String(raw));
+					custom.dataset.custom='1';
+					field.add(custom);
+				}
+				field.value=String(raw);
+				field.dataset.lastValue=String(raw);
+			}
+			field.dataset.dirty='0';
+		});
+		var sword=document.getElementById('select-master-sword-level');
+		Array.from(sword.querySelectorAll('option[data-custom]')).forEach(function(option){option.remove()});
+		var required=['MASTER_SWORD_POWER','MASTER_SWORD_FULL','TRIAL_JUNIOR','TRIAL_MIDDLE','TRIAL_SENIOR','TRIAL_FINISH'];
+		sword.disabled=required.some(function(key){return typeof self.Offsets[key]!=='number'});
+		if(sword.disabled){
+			var unavailable=new Option('当前存档无试炼数据','unavailable');
+			unavailable.dataset.custom='1';sword.add(unavailable);sword.value='unavailable';
+		}else{
+			var power=tempFile.readU32(this.Offsets.MASTER_SWORD_POWER);
+			var full=tempFile.readU32(this.Offsets.MASTER_SWORD_FULL)!==0;
+			var level=30+power;
+			var trialMatches=[['TRIAL_JUNIOR',40],['TRIAL_MIDDLE',50],['TRIAL_SENIOR',60],['TRIAL_FINISH',60]].every(function(pair){
+				return (tempFile.readU32(self.Offsets[pair[0]])!==0)===(level>=pair[1]);
+			});
+			if([30,40,50,60].indexOf(level)>=0 && full===(level===60) && trialMatches){
+				sword.value=String(level);
+			}else{
+				var customSword=new Option('自定义：附加 '+power+'，觉醒'+(full?'是':'否'),'custom');
+				customSword.dataset.custom='1';sword.add(customSword);sword.value='custom';
+			}
+		}
+		sword.dataset.dirty='0';
+		this._updatePouchControls();
+	},
+	_updateMasterSwordPreview:function(){
+		var detail=document.getElementById('master-sword-preview');
+		var field=document.getElementById('select-master-sword-level');
+		if(field.disabled){detail.textContent='当前存档版本没有完整的试炼数据';return;}
+		var level=Number(field.value);
+		if(field.value==='custom')
+			level=tempFile.readU32(this.Offsets.MASTER_SWORD_FULL)?60:30+tempFile.readU32(this.Offsets.MASTER_SWORD_POWER);
+		for(var i=0; i<this.Constants.MAX_ITEMS; i++){
+			var itemId=this._loadItemName(i);
+			if(!itemId)break;
+			if(itemId!=='Weapon_Sword_070')continue;
+			var modifier=document.getElementById('select-modifier-weapons-'+i);
+			var amount=document.getElementById('number-modifier-weapons-value-'+i);
+			var durability=document.getElementById('number-item'+i);
+			if(!modifier || !amount || !durability){detail.textContent='基础攻击 '+level;return;}
+			var bonus=(Number(modifier.value)>>>0)&1 ? (Number(amount.value)|0) : 0;
+			detail.textContent=(Number(durability.value)<=0?'耐久为 0；恢复后':'普通状态：')+'基础 '+level+(bonus>=0?' + ':' - ')+Math.abs(bonus)+' = '+(level+bonus);
+			return;
+		}
+		detail.textContent='当前背包没有大师之剑';
+	},
+	_saveEquipmentSettings:function(){
+		var self=this;
+		Object.keys(this.Constants.POUCH_LIMITS).forEach(function(category){
+			var field=document.getElementById('select-pouch-'+category);
+			if(!field.disabled && field.dataset.dirty==='1'){
+				tempFile.writeU32(self.Offsets[self.Constants.POUCH_LIMITS[category].offset], Number(field.value));
+				field.dataset.dirty='0';
+			}
+		});
+		var sword=document.getElementById('select-master-sword-level');
+		if(!sword.disabled && sword.dataset.dirty==='1' && ['30','40','50','60'].indexOf(sword.value)>=0){
+			var level=Number(sword.value);
+			var flags={MASTER_SWORD_POWER:level-30,MASTER_SWORD_FULL:level===60,TRIAL_JUNIOR:level>=40,TRIAL_MIDDLE:level>=50,TRIAL_SENIOR:level>=60,TRIAL_ACTIVE:level>=40,TRIAL_ACTIVE2:level>=50,TRIAL_ACTIVE3:level>=60,TRIAL_FINISH:level>=60};
+			if(level>=40)flags.TRIAL_ACTIVATED=true;
+			Object.keys(flags).forEach(function(key){if(typeof self.Offsets[key]==='number')tempFile.writeU32(self.Offsets[key],Number(flags[key]))});
+			sword.dataset.dirty='0';
+		}
 	},
 	_getArrayRecordCount:function(offset){
 		if(typeof offset!=='number')
@@ -531,8 +745,38 @@ SavegameEditor={
 		additional.innerHTML='';
 		var modifierSelect=select('modifier-'+category+'-'+i, this._getModifierOptions(category, modifier));
 		modifierSelect.value=modifier;
+		modifierSelect.addEventListener('change', function(){SavegameEditor._updateMasterSwordPreview()}, false);
 		additional.appendChild(modifierSelect);
-		additional.appendChild(inputNumber('modifier-'+category+'-value-'+i, 0, 0xffffffff, modifierValue));
+		var modifierInput=inputNumber('modifier-'+category+'-value-'+i, 0, 0xffffffff, modifierValue);
+		modifierInput.addEventListener('input', function(){SavegameEditor._updateMasterSwordPreview()}, false);
+		modifierInput.addEventListener('change', function(){SavegameEditor._updateMasterSwordPreview()}, false);
+		additional.appendChild(modifierInput);
+		if(category==='shields'){
+			var factorLabel=document.createElement('label');
+			factorLabel.className='surf-factor';
+			factorLabel.title='冲浪修饰的摩擦倍率；选择该修饰会替换原有修饰词条。';
+			factorLabel.appendChild(document.createTextNode('冲浪摩擦倍率'));
+			var factor=document.createElement('input');
+			factor.type='number'; factor.min='0'; factor.max='1000'; factor.step='0.001';
+			factor.setAttribute('aria-label','冲浪摩擦倍率');
+			factorLabel.appendChild(factor);
+			additional.appendChild(factorLabel);
+			function refreshFactor(){
+				var code=Number(modifierSelect.value)>>>0;
+				factorLabel.hidden=code!==0x80 && code!==0x80000080;
+				if(!factorLabel.hidden)factor.value=String((Number(modifierInput.value)>>>0)/1000);
+			}
+			modifierSelect.addEventListener('change', refreshFactor);
+			modifierInput.addEventListener('input', refreshFactor);
+			modifierInput.addEventListener('change', refreshFactor);
+			factor.addEventListener('change', function(){
+				var value=Number(factor.value);
+				if(factor.value==='' || !Number.isFinite(value) || value<0 || value>1000){refreshFactor();return;}
+				modifierInput.value=String(Math.round(value*1000));
+				refreshFactor();
+			});
+			refreshFactor();
+		}
 	},
 	_updateItemDeleteButton:function(i, itemRow){
 		var r=itemRow || this._getRowFromItemNumber(i);
@@ -569,7 +813,7 @@ SavegameEditor={
 	_createItemRow:function(i,itemCat){
 		var itemNameId=this._loadItemName(i);
 		var isClothes=this._getItemCategory(itemNameId)==='clothes';
-		var itemVal=itemCat===false?(isClothes?0:1):tempFile.readU32(this._getItemQuantityOffset(i));
+		var itemVal=itemCat===false?(isClothes?0:(this._isEquipment(itemNameId)?100:1)):tempFile.readU32(this._getItemQuantityOffset(i));
 
 		var img=new Image();
 		img.id='icon'+i;
@@ -602,7 +846,12 @@ SavegameEditor={
 			BOTW_Icons.setIcon(img, itemNameId, itemVal);
 		}else{
 			input=inputNumber('item'+i, 0, this._getItemMaximumQuantity(itemNameId), itemVal);
+			this._configureItemValueInput(input,itemNameId,itemVal);
 			BOTW_Icons.setIcon(img, itemNameId);
+		}
+		if(this._getItemCategory(itemNameId)==='weapons'){
+			input.addEventListener('input', function(){SavegameEditor._updateMasterSwordPreview()}, false);
+			input.addEventListener('change', function(){SavegameEditor._updateMasterSwordPreview()}, false);
 		}
 
 		var r=row([1,6,3,2],
@@ -687,6 +936,8 @@ SavegameEditor={
 		}
 		if(category==='materials')
 			this._refreshMaterialSelectors();
+		this._updatePouchControls();
+		this._updateMasterSwordPreview();
 		window.scrollTo(scrollX, scrollY);
 	},
 
@@ -706,7 +957,7 @@ SavegameEditor={
 		}
 		var isEquipment=this._isEquipment(itemId);
 		var modifierIndex=this._getItemModifierIndex(nextIndex, category);
-		if(isEquipment && modifierIndex>=this._getModifierCapacity(category)){
+		if(isEquipment && !this._canAddEquipment(itemId)){
 			MarcDialogs.alert('该类别的装备栏已满，请先删除一件装备。');
 			return;
 		}
@@ -726,6 +977,8 @@ SavegameEditor={
 		var itemRow=this._createItemRow(nextIndex, category);
 		document.getElementById('container-'+category).appendChild(itemRow);
 		this._appendItemModifiers(nextIndex);
+		this._updatePouchControls();
+		this._updateMasterSwordPreview();
 		itemRow.scrollIntoView({block:'nearest', behavior:'smooth'});
 	},
 
@@ -745,7 +998,7 @@ SavegameEditor={
 				}
 				itemNameId=available[0];
 			}else if(this._getItemCategory(this.selectItem.value)===currentTab){
-				this.selectItem.selectedIndex++;
+				do{this.selectItem.selectedIndex++;}while(this.selectItem.selectedIndex>=0 && this.selectItem.selectedOptions[0].disabled);
 				if(this._getItemCategory(this.selectItem.value)!==currentTab || this.selectItem.value==='')
 					this.selectItem.value=this.selectItem.categories[currentTab].children[0].value;
 			}else{
@@ -753,7 +1006,7 @@ SavegameEditor={
 			}
 			itemNameId=itemNameId || this.selectItem.value;
 			var category=this._getItemCategory(itemNameId);
-			if(this._isEquipment(itemNameId) && this._getItemModifierIndex(i, category)>=this._getModifierCapacity(category)){
+			if(this._isEquipment(itemNameId) && !this._canAddEquipment(itemNameId)){
 				MarcDialogs.alert('该类别的装备栏已满，请先删除一件装备。');
 				return;
 			}
@@ -767,13 +1020,23 @@ SavegameEditor={
 
 			this._appendItemModifiers(i, 0, 0);
 			this._refreshMaterialSelectors();
+			this._updatePouchControls();
+			this._updateMasterSwordPreview();
 
 			(row.previousElementSibling || row).scrollIntoView({block:'start', behavior:'smooth'});
-			this.editItem(i);
+			this.editItem(i, true);
 		}
 	},
 
-	editItem:function(i){
+	_setItemSelectorCategory:function(category){
+		var selector=this.selectItem;
+		Object.keys(selector.categories).forEach(function(id){
+			var group=selector.categories[id];
+			if(!category || id===category)selector.appendChild(group);
+			else group.remove();
+		});
+	},
+	editItem:function(i, adding){
 		this._finishEditingItem();
 		if(this._getItemCategory(this._loadItemName(i))==='materials'){
 			this._refreshMaterialSelectors();
@@ -783,6 +1046,8 @@ SavegameEditor={
 			return;
 		}
 		this._filterSharedMaterialOptions(i);
+		var category=this._getItemCategory(this._loadItemName(i));
+		this._setItemSelectorCategory(adding && this.Constants.COPYABLE_CATEGORIES.indexOf(category)!==-1 ? category : null);
 		currentEditingItem=i;
 		this.selectItem.value=this._loadItemName(i);
 		document.getElementById('item-name'+i).innerHTML='';
@@ -797,23 +1062,32 @@ SavegameEditor={
 		var nameId=this.selectItem.value || this._loadItemName(i);
 		currentEditingItem=null;
 		this.selectItem.remove();
+		this._setItemSelectorCategory(null);
+		this.selectItem.value=nameId;
 		this.editItem2(i, nameId);
 	},
 	editItem2:function(i,nameId){
 		var oldId=this._loadItemName(i);
 		var oldCat=this._getItemCategory(oldId);
 		var newCat=this._getItemCategory(nameId);
+		if(nameId!==oldId && (nameId==='Weapon_Sword_071' || nameId==='Weapon_Sword_072')){
+			document.getElementById('item-name'+i).innerHTML=this._getItemTranslation(oldId);
+			MarcDialogs.alert('这把剑是游戏内部形态。请选“大师之剑”，然后在首页设置等级。');
+			return;
+		}
 		if(newCat==='materials' && nameId!==oldId && this._getAvailableMaterialIds(i).indexOf(nameId)===-1){
 			document.getElementById('item-name'+i).innerHTML=this._getItemTranslation(oldId);
 			this._refreshMaterialSelectors();
 			MarcDialogs.alert('该材料已存在，请选择其他材料类型。');
 			return;
 		}
-		if(this._isEquipment(nameId) && (newCat!==oldCat || !this._isEquipment(oldId)) && this._getItemModifierIndex(this.Constants.MAX_ITEMS, newCat)>=this._getModifierCapacity(newCat)){
+		if(this._isEquipment(nameId) && (newCat!==oldCat || !this._isEquipment(oldId)) && !this._canAddEquipment(nameId, i)){
 			document.getElementById('item-name'+i).innerHTML=this._getItemTranslation(oldId);
 			MarcDialogs.alert('该类别的装备栏已满，请先删除一件装备。');
 			return;
 		}
+		var valueInput=document.getElementById('number-item'+i);
+		var oldRawValue=valueInput ? this._getItemRawValueFromDoc(i,oldId) : null;
 
 		if(oldCat!==newCat){
 			var row=this._getItemRow(i);
@@ -825,8 +1099,7 @@ SavegameEditor={
 		this._writeItemName(i, nameId);
 		document.getElementById('item-name'+i).innerHTML=this._getItemTranslation(nameId);
 		BOTW_Icons.setIcon(document.getElementById('icon'+i), nameId);
-		if(document.getElementById('number-item'+i))
-			document.getElementById('number-item'+i).maxValue=this._getItemMaximumQuantity(nameId);
+		if(valueInput)this._configureItemValueInput(valueInput,nameId,oldRawValue);
 		if(oldCat!==newCat || this._isEquipment(oldId)!==this._isEquipment(nameId)){
 			this._getRowFromItemNumber(i).children[2].innerHTML='';
 			this._appendItemModifiers(i, 0, 0);
@@ -835,6 +1108,8 @@ SavegameEditor={
 		this._refreshMaterialSelectors();
 		this._renderFoodIngredients(i);
 		this._updateItemDeleteButton(i);
+		this._updatePouchControls();
+		this._updateMasterSwordPreview();
 	},
 
 	filterItems:function(category){
@@ -949,6 +1224,20 @@ SavegameEditor={
 
 
 	preload:function(){
+		Object.keys(this.Constants.RUNES).forEach(function(rune){
+			document.getElementById('rune-'+rune).addEventListener('change', function(){SavegameEditor._changeRune(rune)});
+		});
+		var self=this;
+		document.getElementById('select-master-sword-level').addEventListener('change', function(){
+			if(['30','40','50','60'].indexOf(this.value)>=0){
+				var custom=this.querySelector('option[data-custom]');
+				if(custom)custom.remove();
+				this.dataset.dirty='1';self._updateMasterSwordPreview();
+			}
+		}, false);
+		Object.keys(this.Constants.POUCH_LIMITS).forEach(function(category){
+			document.getElementById('select-pouch-'+category).addEventListener('change', function(){self._onPouchChange(category)}, false);
+		});
 		this.selectItem=document.createElement('select');
 		this.selectItem.addEventListener('blur', function(){
 			SavegameEditor._finishEditingItem();
@@ -971,6 +1260,7 @@ SavegameEditor={
 				var opt=document.createElement('option');
 				opt.value=item;
 				opt.group=BOTW_Data.Translations[i].id;
+				if(item==='Weapon_Sword_071' || item==='Weapon_Sword_072')opt.disabled=true;
 				opt.innerHTML=BOTW_Data.Translations[i].items[item];
 				optGroup.appendChild(opt);
 			}
@@ -1082,7 +1372,12 @@ SavegameEditor={
 	/* Load data from the savegame file */
 	/* 从存档文件加载数据 */
 	load:function(){
+		currentEditingItem=null;
+		this.selectItem.remove();
+		this._setItemSelectorCategory(null);
 		tempFile.fileName='game_data.sav';
+		this._loadEquipmentSettings();
+		this._loadRunes();
 
 
 		/* prepare editor */
@@ -1139,6 +1434,8 @@ SavegameEditor={
 
 
 		this._loadItems();
+		this._updatePouchControls();
+		this._updateMasterSwordPreview();
 
 		/* horses */
 		/* 马匹 */
@@ -1163,6 +1460,8 @@ SavegameEditor={
 	/* save function */
 	/* 保存函数 */
 	save:function(){
+		this._saveEquipmentSettings();
+		this._saveRunes();
 		/* STATS */
 		/* 统计 */
 		tempFile.writeU32(this.Offsets.RUPEES, getValue('rupees'));
@@ -1206,7 +1505,7 @@ SavegameEditor={
 		/* 物品 */
 		for(var i=0; i<this.Constants.MAX_ITEMS; i++){
 			if(document.getElementById('number-item'+i) || document.getElementById('select-item'+i))
-				tempFile.writeU32(this._getItemQuantityOffset(i), getValue('item'+i));
+				tempFile.writeU32(this._getItemQuantityOffset(i), this._getItemRawValueFromDoc(i,this._loadItemName(i)));
 			else
 				break;
 		}

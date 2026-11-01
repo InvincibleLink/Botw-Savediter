@@ -18,6 +18,7 @@
 
 	var invoke=(tauri.core && tauri.core.invoke) || window.__TAURI_INTERNALS__.invoke;
 	var nativePath=null;
+	var captureGeneration=0;
 	var warningConfirmed=false;
 	var isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 	var fileFilters=[
@@ -52,7 +53,10 @@
 	}
 
 	async function loadPath(filePath){
+		var generation=++captureGeneration;
+		setSaveCapture(null);
 		var bytes=await tauri.fs.readFile(filePath);
+		if(generation!==captureGeneration)return;
 		nativePath=filePath;
 		tempFile=marcFileFromBytes(bytes, basename(filePath));
 		try{
@@ -63,6 +67,15 @@
 		}
 		if(document.getElementById('the-editor').style.display!=='block')
 			nativePath=null;
+		else if(!isMobile){
+			try{
+				var capture=await invoke('read_save_capture', {path:filePath});
+				if(generation===captureGeneration && capture && capture.length){
+					var imageBytes=new Uint8Array(capture);
+					setSaveCapture(new Blob([imageBytes], {type:imageBytes[0]===0x89?'image/png':'image/jpeg'}));
+				}
+			}catch(error){console.warn('[botw-desktop] 无法读取存档截图', error)}
+		}
 	}
 
 	async function openNative(){
@@ -137,6 +150,7 @@
 
 	var webCloseFile=window.closeFile;
 	window.closeFile=function(){
+		captureGeneration++;
 		nativePath=null;
 		if(typeof webCloseFile==='function')
 			return webCloseFile.apply(this, arguments);
