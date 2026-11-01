@@ -1238,7 +1238,7 @@ SavegameEditor={
 
 /* TABS */
 /*标签*/
-var availableTabs=['home','weapons','bows','shields','clothes','materials','food','other','horses','master'];
+var availableTabs=['home','weapons','bows','shields','clothes','materials','food','other','horses','master','about'];
 
 
 var currentTab;
@@ -1249,7 +1249,7 @@ function showTab(newTab){
 		document.getElementById('tab-'+availableTabs[i]).style.display=currentTab===availableTabs[i]?'block':'none';
 	}
 
-	document.getElementById('add-item-button').style.display=(newTab==='home' || newTab==='horses' || newTab==='master')? 'none':'block';
+	document.getElementById('add-item-button').style.display=(newTab==='home' || newTab==='horses' || newTab==='master' || newTab==='about')? 'none':'block';
 
 	if(newTab==='master'){
 		if(BOTWMasterEditor.isLoaded())
@@ -1257,6 +1257,15 @@ function showTab(newTab){
 		else
 			BOTWMasterEditor.loadHashes();
 	}
+}
+
+function openDonate(){
+	document.getElementById('treatCoke_bg').style.display='block';
+	document.getElementById('treatCoke').style.display='block';
+}
+function openAbout(){
+	document.querySelector('#dialog-about .about-body').innerHTML=document.getElementById('tab-about').innerHTML;
+	MarcDialogs.open('about');
 }
 
 

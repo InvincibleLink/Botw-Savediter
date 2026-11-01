@@ -175,7 +175,7 @@ async function main(){
     assert.equal(await evaluate('window.__BOTW_DESKTOP__.getPath()'), null);
 
     // External links are handed to the system opener.
-    await evaluate('document.querySelector("a.author").click()');
+    await evaluate('document.querySelector("#tab-about a[href^=\\"https://github.com\\"]").click()');
     const openedUrls = await evaluate('window.__OPENED_URLS__');
     assert.ok(openedUrls && openedUrls.length === 1 && /^https?:/.test(openedUrls[0]), 'External links must use the opener.');
 

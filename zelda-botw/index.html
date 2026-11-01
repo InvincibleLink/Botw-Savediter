@@ -4,13 +4,12 @@
     <!-- 页面标题 -->
     <title>存档编辑器 &ndash; 《塞尔达传说：旷野之息》</title>
     <!-- meta标签 -->
-    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
     <meta http-equiv="content-Type" content="text/html; charset=UTF-8"/>
     <meta name="name" content="存档编辑器 - 《塞尔达传说：旷野之息》">
     <meta name="description" content="中文版的《塞尔达传说：旷野之息》存档编辑器。 它可以编辑：物品、武器耐久度、修饰符等等！"/>
     <meta name="keywords"
           content="html5, savegame, 存档, 修改, 作弊, 塞尔达, 旷野之息, 武器, 弓箭, 盾牌, 卢比, 心心, 生命, 体力, 耐力, save, editor, hack, exploit, wii u, zelda, breath of the wild, botw, weapon, durability, modifier, horse, epona, korok, unlocker, dlc, amiibo"/>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0"/>
     <meta name="image" content="https://kailous.github.io/Botw-Savediter/cover.png">
     <meta property="og:url" content="https://kailous.github.io/Botw-Savediter">
     <meta property="og:type" content="website">
@@ -62,48 +61,46 @@
     <div id="header-top">
         <div class="row wrapper padding-vertical">
             <h1>《塞尔达传说：荒野之息》存档编辑器</h1>
-            <div class="six columns text-left"><img alt="logo" src="./assets/logo.svg" style="max-width:100%"/></div>
-            <div class="six columns text-right header-buttons">
-                汉化作者 <a href="https://rainforest-kailous.notion.site/" class="author">RainForest</a>
-                <a href="https://github.com/kailous/Botw-Savediter" target="_blank" class="button"><span
-                        class="sprite github"></span> 查看 GitHub</a>
-                <a href="javascript:" onclick="document.getElementById('treatCoke_bg').style.display='block';document.getElementById('treatCoke').style.display='block';" target="_blank" rel="nofollow" class="donate button"><span
-                        class="sprite heart"></span>请我喝可乐</a>
-            </div>
+            <div class="header-logo"><img alt="logo" src="./assets/logo.svg"/></div>
         </div>
     </div>
     <!-- 导航栏 -->
     <div id="toolbar" class="hidden padding-vertical">
         <div class="row wrapper">
-            <div class="nav row full-width columns text-center">
-                <!-- 存档版本信息 -->
-                <span class="clickable" onclick="SavegameEditor.changeEndianess()" id="span-version"></span>
-                |
-                <!-- 导航按钮 -->
-                <button id="tab-button-home" title="主页" class="tab-button active" onclick="showTab('home')"><i
-                        class="tab-icon home"></i></button>
-                <button id="tab-button-weapons" title="武器" class="tab-button" onclick="showTab('weapons')"><i
-                        class="tab-icon weapons"></i></button>
-                <button id="tab-button-bows" title="弓箭" class="tab-button" onclick="showTab('bows')"><i
-                        class="tab-icon bows"></i></button>
-                <button id="tab-button-shields" title="盾牌" class="tab-button" onclick="showTab('shields')"><i
-                        class="tab-icon shields"></i></button>
-                <button id="tab-button-clothes" title="防具" class="tab-button" onclick="showTab('clothes')"><i
-                        class="tab-icon clothes"></i></button>
-                <button id="tab-button-materials" title="材料" class="tab-button" onclick="showTab('materials')"><i
-                        class="tab-icon materials"></i></button>
-                <button id="tab-button-food" title="料理" class="tab-button" onclick="showTab('food')"><i
-                        class="tab-icon food"></i></button>
-                <button id="tab-button-other" title="重要物品" class="tab-button" onclick="showTab('other')"><i
-                        class="tab-icon other"></i></button>
-                <button id="tab-button-horses" title="马匹" class="tab-button" onclick="showTab('horses')"><i
-                        class="tab-icon horses"></i></button>
-                <button id="tab-button-master" title="高级编辑" class="tab-button" onclick="showTab('master')"><i
-                        class="tab-icon master"></i></button>
-                |
-                <!-- 关闭与保存 -->
-                <button class="button with-icon icon3" onclick="closeFile()">关闭文件</button>
-                <button class="button colored blue with-icon icon9" onclick="saveChanges()">保存文件</button>
+            <div class="nav row full-width columns">
+                <div class="nav-tabs">
+                    <!-- 存档版本信息 -->
+                    <span class="clickable" onclick="SavegameEditor.changeEndianess()" id="span-version"></span>
+                    <span class="nav-sep">|</span>
+                    <!-- 导航按钮 -->
+                    <button id="tab-button-home" title="主页" class="tab-button active" onclick="showTab('home')"><i
+                            class="tab-icon home"></i></button>
+                    <button id="tab-button-weapons" title="武器" class="tab-button" onclick="showTab('weapons')"><i
+                            class="tab-icon weapons"></i></button>
+                    <button id="tab-button-bows" title="弓箭" class="tab-button" onclick="showTab('bows')"><i
+                            class="tab-icon bows"></i></button>
+                    <button id="tab-button-shields" title="盾牌" class="tab-button" onclick="showTab('shields')"><i
+                            class="tab-icon shields"></i></button>
+                    <button id="tab-button-clothes" title="防具" class="tab-button" onclick="showTab('clothes')"><i
+                            class="tab-icon clothes"></i></button>
+                    <button id="tab-button-materials" title="材料" class="tab-button" onclick="showTab('materials')"><i
+                            class="tab-icon materials"></i></button>
+                    <button id="tab-button-food" title="料理" class="tab-button" onclick="showTab('food')"><i
+                            class="tab-icon food"></i></button>
+                    <button id="tab-button-other" title="重要物品" class="tab-button" onclick="showTab('other')"><i
+                            class="tab-icon other"></i></button>
+                    <button id="tab-button-horses" title="马匹" class="tab-button" onclick="showTab('horses')"><i
+                            class="tab-icon horses"></i></button>
+                    <button id="tab-button-master" title="高级编辑" class="tab-button" onclick="showTab('master')"><i
+                            class="tab-icon master"></i></button>
+                    <button id="tab-button-about" title="关于" class="tab-button" onclick="showTab('about')"><i
+                            class="tab-icon about"></i></button>
+                </div>
+                <div class="nav-actions">
+                    <!-- 关闭与保存 -->
+                    <button class="button with-icon icon3" onclick="closeFile()">关闭文件</button>
+                    <button class="button colored blue with-icon icon9" onclick="saveChanges()">保存文件</button>
+                </div>
             </div>
         </div>
     </div>
@@ -447,6 +444,31 @@
             <button id="page-next" onclick="BOTWMasterEditor.nextPage()">&raquo;</button>
             <table id="table"></table>
         </div>
+    </div>
+    <!-- 选项卡：关于 -->
+    <div id="tab-about">
+        <h3 class="border-blue">关于</h3>
+        <div class="about-panel">
+            <p class="about-name">《塞尔达传说：旷野之息》存档编辑器</p>
+            <p class="about-desc">网页版与桌面版共用同一份界面。桌面版通过系统对话框打开存档并直接覆盖保存，覆盖前会自动生成同名 <code>.sav.bak</code> 备份。</p>
+            <dl class="about-meta">
+                <div><dt>汉化作者</dt><dd><a href="https://rainforest-kailous.notion.site/" target="_blank" rel="noopener">RainForest</a></dd></div>
+                <div><dt>项目源码</dt><dd><a href="https://github.com/kailous/Botw-Savediter" target="_blank" rel="noopener">github.com/kailous/Botw-Savediter</a></dd></div>
+                <div><dt>原版编辑器</dt><dd><a href="https://github.com/marcrobledo/savegame-editors/tree/master/zelda-botw" target="_blank" rel="noopener">Marc Robledo</a></dd></div>
+                <div><dt>词条参考</dt><dd><a href="https://zelda.huijiwiki.com/" target="_blank" rel="noopener">塞尔达传说 Wiki</a></dd></div>
+            </dl>
+            <div class="about-actions">
+                <a class="button with-icon icon9" href="https://github.com/kailous/Botw-Savediter" target="_blank" rel="noopener">查看 GitHub</a>
+                <button class="donate button" type="button" onclick="openDonate()"><span class="sprite heart"></span>请我喝可乐</button>
+            </div>
+            <p class="about-note">本工具与任天堂无关。修改存档前请务必备份，使用风险由使用者自行承担。</p>
+        </div>
+    </div>
+</div>
+<div id="dialog-about" class="dialog row">
+    <div class="about-body"></div>
+    <div class="buttons">
+        <button type="button" onclick="MarcDialogs.close()">关闭</button>
     </div>
 </div>
 <div id="treatCoke">

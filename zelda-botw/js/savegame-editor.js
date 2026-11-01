@@ -242,53 +242,16 @@ window.addEventListener('load', function(){
 		loadSavegameFromInput(this);
 	}, false);
 
-	var demoMessage=document.createElement('button');
-	demoMessage.id='demo';
-	demoMessage.innerHTML='要先尝试一下吗？ <u>尝试一个示例存档</u>';
-	demoMessage.addEventListener('click', function(){
-		if(typeof window.fetch==='function'){
-			fetch(SavegameEditor.Filename)
-				.then(res => res.arrayBuffer()) // Gets the response and returns it as a blob
-				.then(ab => {
-					tempFile=new MarcFile(ab.byteLength);
-					tempFile.fileName=SavegameEditor.Filename;
-					tempFile._u8array=new Uint8Array(ab);
-					tempFile._dataView=new DataView(ab);
-					_tempFileLoadFunction();
-				})
-				.catch(function(){
-					alert('意外错误：无法下载示例存档');
-				});
-		}else{
-			var oReq=new XMLHttpRequest();
-			oReq.open('GET', SavegameEditor.Filename, true);
-			oReq.responseType='arraybuffer';
-
-			oReq.onload=function(oEvent){
-				if(this.status===200) {
-					var ab=oReq.response; //Note: not oReq.responseText
-
-					tempFile=new MarcFile(ab.byteLength);
-					tempFile.fileName=SavegameEditor.Filename;
-					tempFile._u8array=new Uint8Array(ab);
-					tempFile._dataView=new DataView(ab);
-					_tempFileLoadFunction();
-				}else{
-					alert('意外错误：无法下载示例存档');
-				}
-			};
-
-			oReq.onerror=function(oEvent){
-				alert('意外错误：无法下载示例存档');
-			};
-
-			oReq.send(null);
-		}
-	}, false);
+	var aboutLink=document.createElement('button');
+	aboutLink.id='about-link';
+	aboutLink.type='button';
+	aboutLink.className='transparent';
+	aboutLink.textContent='关于本工具';
+	aboutLink.addEventListener('click', function(){openAbout()}, false);
 
 	dragZone.appendChild(dragMessage);
 	dragZone.appendChild(inputFile);
-	dragZone.appendChild(demoMessage);
+	dragZone.appendChild(aboutLink);
 	document.body.appendChild(dragZone);
 
 
