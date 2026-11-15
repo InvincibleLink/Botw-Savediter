@@ -88,6 +88,7 @@ async function main(){
     const selectorFiltering = await evaluate('('+selectorFilteringChecks.toString()+')('+JSON.stringify(saveData)+')');
     const obliterator = await evaluate('('+obliteratorChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
     const durability = await evaluate('('+durabilityChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
+    const expansion = await evaluate('('+expansionChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
     await evaluate(`setSaveCapture(new Blob([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aWQAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],{type:'image/png'}))`);
     for(const width of [1024,390]){
         await send('Emulation.setDeviceMetricsOverride',{width,height:768,deviceScaleFactor:1,mobile:false});
@@ -99,6 +100,9 @@ async function main(){
     await evaluate('setSaveCapture(null)');
     for(const width of [1024,721,480]){
         await send('Emulation.setDeviceMetricsOverride',{width,height:768,deviceScaleFactor:1,mobile:false});
+        const homeWidth=await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>{showTab('home');document.getElementById('scaling-details').open=true;resolve(document.documentElement.scrollWidth)}))`);
+        assert.ok(homeWidth<=width,'Home page with scaling details expanded fits viewport at '+width+'px: '+homeWidth);
+        await evaluate(`document.getElementById('scaling-details').open=false`);
         const layouts = await evaluate(`new Promise(resolve => requestAnimationFrame(() => {
             const result=['weapons','bows','shields','clothes','materials','food','other'].map(category => {
                 showTab(category);window.scrollTo(0,0);
@@ -114,11 +118,223 @@ async function main(){
             assert.ok(layout.titleTop>=layout.headerBottom,'Page title is visible below the toolbar at '+width+'px: '+JSON.stringify(layout));
             assert.ok(layout.pageWidth<=width,'Only the list scrolls horizontally at '+width+'px');
             assert.ok(layout.numberLeft>=layout.listLeft && layout.numberRight<=layout.rowLeft && layout.numberRight<layout.iconLeft,'Item numbers are visible in the left gutter before the icon at '+width+'px');
-            if(width<574 && layout.category!=='other') assert.ok(layout.listContent>layout.listWidth,'Narrow lists can scroll to the delete control');
+            if(width<574) assert.ok(layout.listContent>layout.listWidth,'Narrow lists can scroll to the delete control');
         }
     }
     assert.deepEqual(uncaught,[],'No uncaught JavaScript errors');
-    console.log('PASS',path.basename(fixture),JSON.stringify({...result,modifiers,equipmentSettings,extras,runes,selectorFiltering,obliterator,durability}));
+    console.log('PASS',path.basename(fixture),JSON.stringify({...result,modifiers,equipmentSettings,extras,runes,selectorFiltering,obliterator,durability,expansion}));
+}
+
+async function expansionChecks(fixtures, originalBase64){
+    let checks=0;
+    const check=(value,message)=>{if(!value)throw new Error(message);checks++};
+    const equal=(a,b,message)=>check(JSON.stringify(a)===JSON.stringify(b),message+': '+JSON.stringify({actual:a,expected:b}));
+    const decode=base64=>Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+    async function load(bytes){
+        loadSavegameFiles([new File([bytes],'game_data.sav')]);
+        for(let attempt=0;attempt<200;attempt++){
+            if(tempFile && tempFile._u8array){await new Promise(resolve=>setTimeout(resolve,50));return}
+            await new Promise(resolve=>setTimeout(resolve,20));
+        }
+        throw new Error('Expansion fixture failed to load');
+    }
+    const field=hash=>{const offset=SavegameEditor._searchHash(hash);return offset===false?null:tempFile.readU32(offset+4)};
+    const originals=fixtures.filter(item=>/game_data_master_sword_(150|180)\.sav$/.test(item.name));
+    for(const item of originals){
+        await load(decode(item.data));equal(BOTW_Data.MAP_TOWER_OPEN.map(field),Array(15).fill(1),'Both supplied saves have all towers open');
+        equal(scalingScore(scalingEntries()),item.name.includes('_150')?8495:12675,'Real fixture scaling score matches the LevelSensor table');
+        equal(scalingEntries().length,50,'All 50 scaling fields exist in the supplied save');
+        equal(getLynelTargets().unknown,true,'Neither fixture contains the runtime mode field');
+    }
+    const fresh=fixtures.find(item=>item.name==='game_data_simple_no_extra_bag_cell.sav');
+    if(!fresh){await load(decode(originalBase64));return {checks,skipped:'early-game fixture missing'}}
+    await load(decode(fresh.data));
+    const alert=MarcDialogs.alert, messages=[];MarcDialogs.alert=value=>messages.push(value);
+    try{
+        equal(BOTW_Data.MAP_TOWER_OPEN.map(field),Array(15).fill(0),'The early save has no open towers');
+        const stableBefore=BOTW_Data.LOCATION_GROUPS.stables.map(field);
+        const mapBefore=tempFile._u8array.slice();
+        visitLocationGroup('towers');
+        check(BOTW_Data.LOCATION_GROUPS.towers.every(hash=>field(hash)>0),'Visiting towers updates the tower location group');
+        equal(BOTW_Data.LOCATION_GROUPS.stables.map(field),stableBefore,'Visiting towers leaves stables unchanged');
+        openAllTowers();check(BOTW_Data.MAP_TOWER_OPEN.every(hash=>field(hash)===1),'Opening towers sets the 15 tower activation flags');
+        check(messages.at(-1).includes('本次新开启 15') && messages.at(-1).includes('15 / 15'),'Tower message distinguishes added and total');
+        openAllTowers();check(messages.at(-1).includes('本次新开启 0') && messages.at(-1).includes('15 / 15'),'Repeated tower action explains that all are already open');
+        for(const hash of BOTW_Data.LOCATION_GROUPS.towers)tempFile.writeU32(SavegameEditor._searchHash(hash)+4,0);
+        openAllTowers();check(BOTW_Data.LOCATION_GROUPS.towers.every(hash=>field(hash)>0),'Already lit towers also regain missing location records');
+
+        const clearHash=4155100516, clearBefore=field(clearHash), enterHash=0x37baa29d, enterBefore=field(enterHash);
+        openAllShrines();check(BOTW_Data.SHRINE_OPEN.every(hash=>field(hash)===1),'Opening shrines updates their separate open flags');
+        check(BOTW_Data.LOCATION_GROUPS.shrines.every(hash=>field(hash)>0),'Opening shrine warps also makes their map locations visible');
+        equal(messages.at(-1),'神庙传送点已开启（136 / 136）。','Shrine opening confirmation is concise');
+        openAllShrines();equal(messages.at(-1),'神庙传送点已开启（136 / 136）。','Repeated shrine confirmation shows current state');
+        for(const hash of BOTW_Data.LOCATION_GROUPS.shrines)tempFile.writeU32(SavegameEditor._searchHash(hash)+4,0);
+        openAllShrines();check(BOTW_Data.LOCATION_GROUPS.shrines.every(hash=>field(hash)>0),'Existing open flags still repair missing discovery records');
+        equal(field(enterHash),enterBefore,'Opening shrine warps does not mark shrines as entered');
+        const savedSearch=SavegameEditor._searchHash;
+        try{
+            SavegameEditor._searchHash=function(hash){return BOTW_Data.MAP_TOWER_OPEN.includes(hash)?false:savedSearch.call(this,hash)};
+            openAllTowers();check(messages.at(-1).includes('未找到') && messages.at(-1).includes('无法开启'),'Missing tower fields are reported as unavailable rather than already open');
+        }finally{SavegameEditor._searchHash=savedSearch;}
+        equal(field(clearHash),clearBefore,'Opening shrines does not complete their challenges');
+        const mapOffsets=[...BOTW_Data.LOCATION_GROUPS.towers,...BOTW_Data.LOCATION_GROUPS.shrines,...BOTW_Data.MAP_TOWER_OPEN,...BOTW_Data.SHRINE_OPEN].map(hash=>SavegameEditor._searchHash(hash)).filter(offset=>offset!==false).map(offset=>offset+4);
+        let mapUnrelated=0;
+        for(let i=0;i<mapBefore.length;i++)if(mapBefore[i]!==tempFile._u8array[i] && !mapOffsets.some(offset=>i>=offset && i<offset+4))mapUnrelated++;
+        equal(mapUnrelated,0,'Location operations preserve all unrelated save bytes');
+        visitLocationGroup('towers');check(messages.at(-1).includes('本次新增访问 0') && messages.at(-1).includes('15 / 15'),'Repeated visit shows the existing total');
+        const towerVisitOffsets=BOTW_Data.LOCATION_GROUPS.towers.map(hash=>SavegameEditor._searchHash(hash)+4);
+        tempFile.writeU32(towerVisitOffsets[0],3);
+        const visitBefore=tempFile._u8array.slice(),towerOpenBefore=BOTW_Data.MAP_TOWER_OPEN.map(field);
+        clearLocationGroup('towers');check(BOTW_Data.LOCATION_GROUPS.towers.every(hash=>field(hash)===0),'Clearing visit removes all visit counts including values above one');
+        check(messages.at(-1).includes('本次清除 15') && messages.at(-1).includes('0 / 15'),'Clear visit reports changed and remaining counts');
+        equal(BOTW_Data.MAP_TOWER_OPEN.map(field),towerOpenBefore,'Clearing tower visits preserves tower activation');
+        equal(BOTW_Data.LOCATION_GROUPS.stables.map(field),stableBefore,'Clearing tower visits preserves other location categories');
+        let visitUnrelated=0;for(let i=0;i<visitBefore.length;i++)if(visitBefore[i]!==tempFile._u8array[i] && !towerVisitOffsets.some(offset=>i>=offset && i<offset+4))visitUnrelated++;
+        equal(visitUnrelated,0,'Clearing tower visits preserves other bytes including map pins');
+        clearLocationGroup('towers');check(messages.at(-1).includes('本次清除 0'),'Clearing visit twice is idempotent');
+        SavegameEditor.save();await load(tempFile._u8array.slice());
+        check(BOTW_Data.LOCATION_GROUPS.towers.every(hash=>field(hash)===0),'Cleared visits survive save and reimport');
+        visitLocationGroup('towers');check(messages.at(-1).includes('本次新增访问 15'),'After clearing, all towers can be marked visited again');
+        for(const group of ['towers','stables','towns','beasts','other','shrines'])check(!!document.querySelector('button[onclick="clearLocationGroup(\''+group+'\')"]'),'Every location category has a clear visit button');
+        const beforeClose=tempFile._u8array.slice(),visitedBefore=BOTW_Data.LOCATION_GROUPS.towers.map(field);
+        closeAllTowers();check(BOTW_Data.MAP_TOWER_OPEN.every(hash=>field(hash)===0),'Closing towers clears their map activation flags');
+        check(messages.at(-1).includes('本次关闭 15') && messages.at(-1).includes('0 / 15'),'Tower closing reports changed and remaining counts');
+        closeAllTowers();check(messages.at(-1).includes('本次关闭 0'),'Closing towers twice is idempotent');
+        closeAllShrines();check(BOTW_Data.SHRINE_OPEN.every(hash=>field(hash)===0),'Closing shrines clears their warp flags');
+        check(BOTW_Data.LOCATION_GROUPS.shrines.every(hash=>field(hash)>0),'Closing shrine warps preserves map discovery');
+        check(messages.at(-1).includes('本次关闭 136') && messages.at(-1).includes('0 / 136'),'Shrine closing reports changed and remaining counts');
+        equal(field(clearHash),clearBefore,'Closing shrine warp points preserves shrine completion');
+        equal(BOTW_Data.LOCATION_GROUPS.towers.map(field),visitedBefore,'Closing towers preserves visit history');
+        const closeOffsets=[...BOTW_Data.MAP_TOWER_OPEN,...BOTW_Data.SHRINE_OPEN].map(hash=>SavegameEditor._searchHash(hash)).filter(offset=>offset!==false).map(offset=>offset+4);
+        let closeUnrelated=0;for(let i=0;i<beforeClose.length;i++)if(beforeClose[i]!==tempFile._u8array[i] && !closeOffsets.some(offset=>i>=offset && i<offset+4))closeUnrelated++;
+        equal(closeUnrelated,0,'Closing map targets preserves all unrelated save bytes');
+        try{
+            SavegameEditor._searchHash=function(hash){return BOTW_Data.MAP_TOWER_OPEN.includes(hash)?false:savedSearch.call(this,hash)};
+            closeAllTowers();check(messages.at(-1).includes('未找到') && messages.at(-1).includes('无法关闭'),'Missing tower fields are reported when closing');
+        }finally{SavegameEditor._searchHash=savedSearch;}
+        SavegameEditor.save();await load(tempFile._u8array.slice());
+        check(BOTW_Data.MAP_TOWER_OPEN.concat(BOTW_Data.SHRINE_OPEN).every(hash=>field(hash)===0),'Closed flags survive saving and reimport');
+        openAllTowers();openAllShrines();
+        check(BOTW_Data.MAP_TOWER_OPEN.concat(BOTW_Data.SHRINE_OPEN).every(hash=>field(hash)===1),'Closed map targets can be reopened');
+        check(BOTW_Data.LOCATION_GROUPS.shrines.length===136 && BOTW_Data.LOCATION_GROUPS.shrines.every(hash=>!!BOTW_Data.COORDS[hash]),'All 136 shrine locations have coordinates');
+        const previousPins=mapPinCount;pinLocationGroup('stables');
+        check(mapPinCount>previousPins && mapPinCount<=MAX_MAP_PINS,'Adding stable pins respects the map pin capacity');
+        const afterPins=mapPinCount;pinLocationGroup('stables');
+        equal(mapPinCount,afterPins,'Adding the same pins twice does not duplicate them');
+        equal(BOTW_Data.LOCATION_GROUPS.stables.map(field),stableBefore,'Adding pins does not mark locations visited');
+        const beforeRemove=mapPinCount;
+        addMapPin(SavegameEditor.Constants.ICON_TYPES.LEAF,[4321,0,1234]);mapPinCount++;
+        removeGroupPins('stables');
+        equal(mapPinCount,1,'Removing stable pins preserves an unrelated pin and compacts slots');
+        const preserved=[];iterateMapPins((v)=>{if(v!==0xffffffff)preserved.push(v);return true});
+        equal(preserved,[SavegameEditor.Constants.ICON_TYPES.LEAF],'The unrelated pin survives');
+        clearMapPins();
+        for(const [set,clear,hashes] of [[defeatAllHinox,clearHinox,BOTW_Data.DEFEATED_HINOX],[defeatAllTalus,clearTalus,BOTW_Data.DEFEATED_TALUS],[defeatAllMolduga,clearMolduga,BOTW_Data.DEFEATED_MOLDUGA]]){
+            set();clear();check(hashes.every(hash=>field(hash)===0),'Clearing boss flags reverses the corresponding operation');
+        }
+        unlockKoroks();clearKoroks();check(BOTW_Data.KOROKS.every(hash=>field(hash)===0),'Clearing Koroks resets their collection flags');
+        const scoreEntries=scalingEntries();
+        equal(document.querySelectorAll('#scaling-entries .scaling-entry').length,50,'Every scoring source is displayed');
+        const entry=BOTW_Data.SCALING_FLAGS[0], countField=document.getElementById('scaling-count-0'), scoreBefore=scalingScore(scalingEntries());
+        const offset=SavegameEditor._searchHash(entry.hash),oldCount=tempFile.readU32(offset+4);
+        const nextCount=oldCount===3?4:3;countField.value=nextCount;countField.dispatchEvent(new Event('input',{bubbles:true}));
+        equal(tempFile.readU32(offset+4),nextCount,'Editing an individual count writes its own field');
+        equal(Number(document.getElementById('number-scaling-score').value),scoreBefore+(nextCount-oldCount)*entry.point,'Individual count updates total in real time');
+        equal(countField.nextElementSibling.textContent,(nextCount*entry.point)+' 分','Individual contribution is updated');
+        for(const max of [10,2,1]){
+            const index=BOTW_Data.SCALING_FLAGS.findIndex(e=>e.max===max), source=BOTW_Data.SCALING_FLAGS[index], box=document.getElementById('scaling-count-'+index);
+            check(box.parentElement.querySelector('label').textContent.includes('0～'+max),'Per-enemy count limit is visible');
+            box.value=999;box.dispatchEvent(new Event('input',{bubbles:true}));
+            equal(Number(box.value),max,'Input above limit clamps to '+max);
+            equal(field(source.hash),max,'Clamped value is stored');
+            equal(box.nextElementSibling.textContent,(max*source.point)+' 分','Contribution uses clamped count');
+            equal(Number(document.getElementById('number-scaling-score').value),scalingScore(scalingEntries()),'Total uses clamped count');
+            box.value=-1;box.dispatchEvent(new Event('input',{bubbles:true}));equal(Number(box.value),0,'Negative input clamps to zero');
+            box.value=999;box.dispatchEvent(new Event('input',{bubbles:true}));
+        }
+        countField.value='';countField.dispatchEvent(new Event('input',{bubbles:true}));
+        countField.dispatchEvent(new Event('change',{bubbles:true}));equal(Number(countField.value),entry.max,'Empty input restores last valid count');
+        SavegameEditor.save();await load(tempFile._u8array.slice());
+        equal(Number(document.getElementById('scaling-count-0').value),entry.max,'Clamped count survives save and reimport');
+        const scalingSearch=SavegameEditor._searchHash;
+        try{
+            SavegameEditor._searchHash=function(hash){return hash===entry.hash?false:scalingSearch.call(this,hash)};loadScalingScore();
+            check(document.getElementById('scaling-count-0').disabled,'Unavailable scaling fields are visible but cannot be edited');
+        }finally{SavegameEditor._searchHash=scalingSearch;loadScalingScore();}
+        const unrelatedHash=SavegameEditor.Offsets.RUPEES,unrelatedValue=tempFile.readU32(unrelatedHash);
+        document.getElementById('number-scaling-score').value='1000';setScalingScore();
+        equal(scalingScore(scalingEntries()),1000,'Setting hidden score updates real weighted counters');
+        equal(Number(document.getElementById('scaling-count-0').value),tempFile.readU32(SavegameEditor._searchHash(BOTW_Data.SCALING_FLAGS[0].hash)+4),'Total score setting refreshes individual counts');
+        equal(tempFile.readU32(unrelatedHash),unrelatedValue,'Setting hidden score preserves unrelated fields');
+        SavegameEditor.save();await load(tempFile._u8array.slice());
+        equal(scalingScore(scalingEntries()),1000,'Hidden score survives save and reimport');
+        const masterBefore=BOTW_Data.LYNEL_MASTER.map(field);
+        defeatAllLynels();check(BOTW_Data.LYNEL_COMMON.every(hash=>field(hash)===1),'Shared overworld Lynel flags are set');
+        equal(BOTW_Data.LYNEL_MASTER.map(field),masterBefore,'Master-only Lynel is not changed when the mode cannot be determined');
+        check(messages.some(message=>message.includes('存档未提供模式字段')),'Unknown mode is explained to the user');
+        document.getElementById('select-lynel-mode').value='master';
+        defeatAllLynels();check(BOTW_Data.LYNEL_MASTER.every(hash=>field(hash)===1),'Explicit Master Mode includes the exclusive Lynel');
+        clearLynels();check(BOTW_Data.LYNEL_COMMON.concat(BOTW_Data.LYNEL_MASTER).every(hash=>field(hash)===0),'Clearing Lynels resets both mode variants');
+        document.getElementById('select-lynel-mode').value='auto';
+        const search=SavegameEditor._searchHash;const rupeesHash=SavegameEditor.Offsets.RUPEES-4;
+        try{
+            tempFile.writeU32(rupeesHash+4,1);
+            SavegameEditor._searchHash=function(hash){return hash===1672255862?rupeesHash:search.call(this,hash)};
+            check(getLynelTargets().hashes.length===BOTW_Data.LYNEL_COMMON.length+BOTW_Data.LYNEL_MASTER.length,'Known Master Mode includes its exclusive actor');
+        }finally{SavegameEditor._searchHash=search}
+        await load(decode(fresh.data));
+        const duplicateZora=Array.from(document.querySelectorAll('#container-other .row-items')).filter(row=>SavegameEditor._getHeroSoulKind(SavegameEditor._loadItemName(Number(row.dataset.itemIndex)))==='Zora');
+        if(duplicateZora.length>1){
+            const selector=duplicateZora[0].querySelector('.hero-type'),before=selector.value;
+            selector.value=before==='Obj_HeroSoul_Zora'?'Obj_DLC_HeroSoul_Zora':'Obj_HeroSoul_Zora';selector.dispatchEvent(new Event('change',{bubbles:true}));
+            equal(selector.value,before,'Conflicting existing Champion duplicates are preserved and the switch is rejected');
+        }
+        let existingZora;
+        while((existingZora=Array.from(document.querySelectorAll('#container-other .row-items')).find(row=>SavegameEditor._getHeroSoulKind(SavegameEditor._loadItemName(Number(row.dataset.itemIndex)))==='Zora')))
+            SavegameEditor.removeItem(Number(existingZora.dataset.itemIndex));
+        for(const category of ['food','other']){
+            showTab(category);SavegameEditor.addItem();
+            check(SavegameEditor.selectItem.isConnected && SavegameEditor.selectItem.querySelectorAll('optgroup').length===1 && SavegameEditor.selectItem.firstElementChild===SavegameEditor.selectItem.categories[category],'New '+category+' selector contains only its category');
+            if(category==='other'){
+                const i=currentEditingItem;SavegameEditor.selectItem.value='Obj_HeroSoul_Zora';SavegameEditor._finishEditingItem();
+                let row=SavegameEditor._getRowFromItemNumber(i),selector=row.querySelector('.hero-type');
+                check(!!selector && selector.options.length===2,'Champion power provides a two-version selector: '+SavegameEditor._loadItemName(i)+' / '+messages.at(-1));
+                equal(field(SavegameEditor.Constants.HERO_SOUL_FLAGS.Zora[0]),1,'Adding a Champion power sets its acquisition flag');
+                selector.value='Obj_DLC_HeroSoul_Zora';selector.dispatchEvent(new Event('change',{bubbles:true}));
+                equal(SavegameEditor._loadItemName(i),'Obj_DLC_HeroSoul_Zora','Champion power switches to plus');
+                equal(field(SavegameEditor.Constants.HERO_SOUL_FLAGS.Zora[1]),1,'Champion plus flag follows the selected version');
+                SavegameEditor.save();await load(tempFile._u8array.slice());
+                row=SavegameEditor._getRowFromItemNumber(i);selector=row.querySelector('.hero-type');
+                equal(selector.value,'Obj_DLC_HeroSoul_Zora','Champion plus survives save and reimport');
+                equal(field(SavegameEditor.Constants.HERO_SOUL_FLAGS.Zora[1]),1,'Champion plus flag survives reimport');
+                check(SavegameEditor._getAvailableOtherIds(-1).indexOf('Obj_HeroSoul_Zora')===-1 && SavegameEditor._getAvailableOtherIds(-1).indexOf('Obj_DLC_HeroSoul_Zora')===-1,'The other version cannot be added as a duplicate');
+                selector=row.querySelector('.hero-type');selector.value='Obj_HeroSoul_Zora';selector.dispatchEvent(new Event('change',{bubbles:true}));
+                equal(field(SavegameEditor.Constants.HERO_SOUL_FLAGS.Zora[1]),0,'Switching to the basic power clears the plus flag');
+                row.querySelector('.item-delete').click();
+                equal(field(SavegameEditor.Constants.HERO_SOUL_FLAGS.Zora[0]),0,'Deleting the only Champion power clears its acquisition flag');
+                equal(field(SavegameEditor.Constants.HERO_SOUL_FLAGS.Zora[1]),0,'Deleting the only Champion power clears its plus flag');
+            }else SavegameEditor._finishEditingItem();
+        }
+        await load(decode(fresh.data));
+        document.getElementById('number-rupees').value='4321';
+        const existing=Array.from(document.querySelectorAll('.item-number')).map(span=>SavegameEditor._loadItemName(Number(span.textContent.slice(1))));
+        SavegameEditor.addAllItems('clothes');
+        check(document.querySelectorAll('#container-clothes .row-items').length===100,'Bulk armor respects the 100 item game limit');
+        check(document.getElementById('add-all-clothes').textContent==='添加所有其他物品','Existing armor changes the bulk button label');
+        SavegameEditor.addAllItems('materials');
+        const materialRows=Array.from(document.querySelectorAll('#container-materials .row-items'));
+        check(materialRows.length<=160 && materialRows.length>0,'Bulk materials respect the game limit');
+        const keys=materialRows.map(row=>SavegameEditor._getMaterialTypeKey(SavegameEditor._loadItemName(Number(row.dataset.itemIndex))));
+        equal(new Set(keys).size,keys.length,'Bulk materials do not introduce alias duplicates');
+        equal(existing.map((_,i)=>SavegameEditor._loadItemName(i)),existing,'Bulk additions preserve existing items and order');
+        equal(Number(document.getElementById('number-rupees').value),4321,'Bulk additions preserve unsaved edits');
+        check(document.querySelectorAll('.item-number').length<=SavegameEditor.Constants.MAX_ITEMS,'Bulk additions respect total save capacity');
+        const saved=tempFile._u8array.slice();SavegameEditor.save();await load(tempFile._u8array.slice());
+        check(document.querySelectorAll('#container-clothes .row-items').length===100,'Bulk armor survives reimport');
+        equal(document.querySelectorAll('#container-materials .row-items').length,materialRows.length,'Bulk materials survive reimport');
+    }finally{MarcDialogs.alert=alert}
+    await load(decode(originalBase64));
+    return {checks};
 }
 
 async function durabilityChecks(fixtures, originalBase64){
@@ -827,7 +1043,7 @@ async function browserChecks(base64, isUserMaterialFixture){
     for(const item of allItems()){
         const category = SavegameEditor._getItemCategory(item.id);
         const row = SavegameEditor._getRowFromItemNumber(item.i);
-        equal(!!row.querySelector('.item-delete'),deletableCategories.includes(category),'Delete control scope');
+        equal(!!row.querySelector('.item-delete'),deletableCategories.includes(category) || category==='other','Delete control scope');
         equal(!!row.querySelector('.item-copy'),categories.includes(category),'Copy control scope');
         if(item.modifier!==null){
             const index = counters[category]++;

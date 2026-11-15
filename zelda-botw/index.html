@@ -39,6 +39,8 @@
     <script type="text/javascript" src="js/zelda-botw.clipboard.js"></script>
     <script type="text/javascript" src="js/zelda-botw.data.js"></script>
     <script type="text/javascript" src="js/zelda-botw.locations.js"></script>
+    <script type="text/javascript" src="js/zelda-botw.places.js"></script>
+    <script type="text/javascript" src="js/zelda-botw.scaling.js"></script>
     <script type="text/javascript" src="js/zelda-botw.icons.js"></script>
     <script type="text/javascript" src="js/zelda-botw.master.js"></script>
     <script type="text/javascript" src="js/zelda-botw.desktop.js"></script>
@@ -255,6 +257,12 @@
         <div class="row row-items"><div class="seven columns"><label for="rune-stasis">静止器</label></div><div class="two columns text-right"><input id="rune-stasis" type="checkbox"/><label for="rune-stasis"> </label></div></div>
         <div class="row row-items"><div class="seven columns"><label for="rune-stasisPlus">静止器＋</label></div><div class="two columns text-right"><input id="rune-stasisPlus" type="checkbox"/><label for="rune-stasisPlus"> </label></div></div>
         <div class="row row-items"><div class="seven columns"><label for="rune-camera">照相机</label></div><div class="two columns text-right"><input id="rune-camera" type="checkbox"/><label for="rune-camera"> </label></div></div>
+        <div class="row row-items"><div class="seven columns"><label for="number-scaling-score">隐藏分</label><span class="home-setting-detail">设置总分会调整敌人击败计数；游戏依据这些计数计算敌人和装备等级。</span></div><div class="five row columns text-right"><input id="number-scaling-score" type="number" min="0" step="1" style="width:100px"/><button onclick="setScalingScore()">设置</button></div></div>
+        <details id="scaling-details" class="scaling-details">
+            <summary>查看并编辑隐藏分来源</summary>
+            <p class="home-setting-detail">每项隐藏分 = 计数 × 每次分值。只显示游戏计分表中的敌人；首领计数可能影响其他游戏状态。</p>
+            <div id="scaling-entries" class="scaling-entries"></div>
+        </details>
         <!-- 完成度 -->
         <h3 class="border-blue">完成度</h3>
         <!-- 克洛洛的果实 -->
@@ -263,7 +271,8 @@
             <div class="five row columns text-right">
                 <input type="text" id="number-koroks" style="width:100px" disabled/>
                 <button onclick="unlockKoroks()">得到所有</button>
-                <button onclick="addKoroksToMap()">将图钉添加到地图</button>
+                <button onclick="clearKoroks()">清除所有</button>
+                <button onclick="addKoroksToMap()">将图钉添加到地图</button><button onclick="removeGroupPins('koroks')">移除图钉</button>
             </div>
         </div>
         <!-- 西诺克斯 -->
@@ -272,7 +281,8 @@
             <div class="five row columns text-right">
                 <input type="text" id="number-defeated-hinox" style="width:100px" disabled/>
                 <button onclick="defeatAllHinox()">打败所有</button>
-                <button onclick="addHinoxToMap()">将图钉添加到地图</button>
+                <button onclick="clearHinox()">清除所有</button>
+                <button onclick="addHinoxToMap()">将图钉添加到地图</button><button onclick="removeGroupPins('hinox')">移除图钉</button>
             </div>
         </div>
         <!-- 岩石巨人 -->
@@ -281,7 +291,8 @@
             <div class="five row columns text-right">
                 <input type="text" id="number-defeated-talus" style="width:100px" disabled/>
                 <button onclick="defeatAllTalus()">打败所有</button>
-                <button onclick="addTalusToMap()">将图钉添加到地图</button>
+                <button onclick="clearTalus()">清除所有</button>
+                <button onclick="addTalusToMap()">将图钉添加到地图</button><button onclick="removeGroupPins('talus')">移除图钉</button>
             </div>
         </div>
         <!-- 莫尔德拉吉克 -->
@@ -290,9 +301,11 @@
             <div class="five row columns text-right">
                 <input type="text" id="number-defeated-molduga" style="width:100px" disabled/>
                 <button onclick="defeatAllMolduga()">打败所有</button>
-                <button onclick="addMoldugaToMap()">将图钉添加到地图</button>
+                <button onclick="clearMolduga()">清除所有</button>
+                <button onclick="addMoldugaToMap()">将图钉添加到地图</button><button onclick="removeGroupPins('molduga')">移除图钉</button>
             </div>
         </div>
+        <div class="row row-items"><div class="seven columns">打败人马 <select id="select-lynel-mode"><option value="auto">自动识别模式</option><option value="normal">普通模式</option><option value="master">大师模式</option></select></div><div class="five row columns text-right"><button onclick="defeatAllLynels()">打败所有</button><button onclick="clearLynels()">清除所有</button><button onclick="addLynelsToMap()">将图钉添加到地图</button><button onclick="removeGroupPins('lynels')">移除图钉</button></div></div>
         <!-- 海拉鲁图鉴 -->
         <div class="row row-items">
             <div class="seven columns"><label for="number-defeated-molduga">海拉鲁图鉴</label></div>
@@ -300,14 +313,12 @@
                 <button onclick="setCompendiumToStock()">设为库存</button>
             </div>
         </div>
-        <!-- 访问过的地方 -->
-        <div class="row row-items">
-            <div class="seven columns">访问过的地方｜貌似是作者自己的标记</div>
-            <div class="five row columns text-right">
-                <button onclick="visitAllLocations()">访问所有</button>
-                <button onclick="addLocationsToMap()">将图钉添加到地图</button>
-            </div>
-        </div>
+        <div class="row row-items"><div class="seven columns">高塔</div><div class="five row columns text-right"><button onclick="visitLocationGroup('towers')">访问所有</button><button onclick="clearLocationGroup('towers')">清除访问</button><button onclick="pinLocationGroup('towers')">将图钉添加到地图</button><button onclick="removeGroupPins('towers')">移除图钉</button><button onclick="openAllTowers()">点亮高塔</button><button onclick="closeAllTowers()">关闭高塔地图</button></div></div>
+        <div class="row row-items"><div class="seven columns">驿站</div><div class="five row columns text-right"><button onclick="visitLocationGroup('stables')">访问所有</button><button onclick="clearLocationGroup('stables')">清除访问</button><button onclick="pinLocationGroup('stables')">将图钉添加到地图</button><button onclick="removeGroupPins('stables')">移除图钉</button></div></div>
+        <div class="row row-items"><div class="seven columns">村镇（现有地点数据）</div><div class="five row columns text-right"><button onclick="visitLocationGroup('towns')">访问所有</button><button onclick="clearLocationGroup('towns')">清除访问</button><button onclick="pinLocationGroup('towns')">将图钉添加到地图</button><button onclick="removeGroupPins('towns')">移除图钉</button></div></div>
+        <div class="row row-items"><div class="seven columns">神兽地点</div><div class="five row columns text-right"><button onclick="visitLocationGroup('beasts')">访问所有</button><button onclick="clearLocationGroup('beasts')">清除访问</button><button onclick="pinLocationGroup('beasts')">将图钉添加到地图</button><button onclick="removeGroupPins('beasts')">移除图钉</button></div></div>
+        <div class="row row-items"><div class="seven columns">其他地点</div><div class="five row columns text-right"><button onclick="visitLocationGroup('other')">访问所有</button><button onclick="clearLocationGroup('other')">清除访问</button><button onclick="pinLocationGroup('other')">将图钉添加到地图</button><button onclick="removeGroupPins('other')">移除图钉</button></div></div>
+        <div class="row row-items"><div class="seven columns">神庙（含存档中的 DLC 标记）</div><div class="five row columns text-right"><button onclick="visitLocationGroup('shrines')">访问所有</button><button onclick="clearLocationGroup('shrines')">清除访问</button><button onclick="pinLocationGroup('shrines')">将图钉添加到地图</button><button onclick="removeGroupPins('shrines')">移除图钉</button><button onclick="openAllShrines()">开启传送点</button><button onclick="closeAllShrines()">关闭传送点</button></div></div>
         <!-- 清除图钉 -->
         <div class="row row-items">
             <div class="seven columns">地图图钉</div>
@@ -349,11 +360,13 @@
     <div id="tab-clothes" class="inventory-tab">
         <h3>防具</h3>
         <div class="inventory-list"><div id="container-clothes"></div></div>
+        <div class="text-center"><button id="add-all-clothes" onclick="SavegameEditor.addAllItems('clothes')">添加所有防具</button></div>
     </div>
     <!-- 选项卡：材料 -->
     <div id="tab-materials" class="inventory-tab">
         <h3>材料</h3>
         <div class="inventory-list"><div id="container-materials"></div></div>
+        <div class="text-center"><button id="add-all-materials" onclick="SavegameEditor.addAllItems('materials')">添加所有材料</button></div>
     </div>
     <!-- 选项卡：料理 -->
     <div id="tab-food" class="inventory-tab">
@@ -368,6 +381,7 @@
     <div id="tab-other" class="numbered-tab">
         <h3>重要物品</h3>
         <div class="inventory-list"><div id="container-other"></div></div>
+        <span class="tips row">英杰技能可选择普通版或强化版；已完成神兽的存档中，游戏可能在载入时自动恢复被删除的技能。</span>
     </div>
     <!-- 添加物品按钮 -->
     <div id="add-item-button" class="text-center" style="margin-top: 15px;">
