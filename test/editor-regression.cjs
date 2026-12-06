@@ -91,6 +91,7 @@ async function main(){
     const equipmentSettings = await evaluate('('+equipmentSettingsChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
     const extras = await evaluate('('+extraFeatureChecks.toString()+')('+JSON.stringify(saveData)+')');
     const runes = await evaluate('('+runeChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
+    const locations = await evaluate('('+locationRowChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
     const selectorFiltering = await evaluate('('+selectorFilteringChecks.toString()+')('+JSON.stringify(saveData)+')');
     const reorder = await evaluate('('+reorderChecks.toString()+')('+JSON.stringify(saveData)+')');
     const modifierBadges = await evaluate('('+modifierBadgeChecks.toString()+')('+JSON.stringify(saveData)+')');
@@ -175,6 +176,14 @@ async function main(){
         else assert.ok(captureLayout.top>=captureLayout.logoBottom,'Screenshot is below the title on mobile');
     }
     await evaluate('setSaveCapture(null)');
+    for(const width of [1024,390,320]){
+        await send('Emulation.setDeviceMetricsOverride',{width,height:768,deviceScaleFactor:1,mobile:false});
+        const mapLayout=await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>{showTab('map');document.getElementById('map-fit').click();requestAnimationFrame(()=>{const v=document.getElementById('map-viewport'),s=document.getElementById('map-surface');resolve({page:document.documentElement.scrollWidth,viewWidth:v.clientWidth,viewHeight:v.clientHeight,scrollWidth:v.scrollWidth,scrollHeight:v.scrollHeight,width:s.getBoundingClientRect().width,height:s.getBoundingClientRect().height})})}))`);
+        assert.ok(mapLayout.page<=width,'Map page fits viewport at '+width+'px: '+JSON.stringify(mapLayout));
+        assert.ok(mapLayout.scrollWidth<=mapLayout.viewWidth+1 && mapLayout.scrollHeight<=mapLayout.viewHeight+1,'Default map has no scrollbars at '+width+'px: '+JSON.stringify(mapLayout));
+        assert.ok(mapLayout.width>=mapLayout.viewWidth-3 && mapLayout.height>=mapLayout.viewHeight-3,'Default map fills the frame at '+width+'px: '+JSON.stringify(mapLayout));
+        if(width===390 && process.env.BOTW_MAP_SCREENSHOT_MOBILE){await evaluate("document.querySelector('[data-map-tool=player]').click();document.getElementById('map-auto-height').checked=true;document.getElementById('map-auto-height').dispatchEvent(new Event('change'));window.scrollTo(0,0)");const shot=await send('Page.captureScreenshot',{format:'png'});require('node:fs').writeFileSync(process.env.BOTW_MAP_SCREENSHOT_MOBILE,Buffer.from(shot.data,'base64'));}
+    }
     for(const width of [1024,721,480]){
         await send('Emulation.setDeviceMetricsOverride',{width,height:768,deviceScaleFactor:1,mobile:false});
         const homeWidth=await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>{showTab('home');document.getElementById('scaling-details').open=true;resolve(document.documentElement.scrollWidth)}))`);
@@ -198,6 +207,19 @@ async function main(){
             if(width<574) assert.ok(layout.listContent>layout.listWidth,'Narrow lists can scroll to the delete control');
         }
     }
+    for(const width of [1024,390,320]){
+        await send('Emulation.setDeviceMetricsOverride',{width,height:768,deviceScaleFactor:1,mobile:false});
+        for(const kind of ['towers','shrines']){
+            const layout=await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>{showTab('${kind}');window.scrollTo(0,0);requestAnimationFrame(()=>{const list=document.getElementById('location-list-${kind}'),row=list.querySelector('.location-row'),toggles=row.querySelector('.location-toggles');resolve({page:document.documentElement.scrollWidth,listWidth:list.clientWidth,listContent:list.scrollWidth,rowRight:row.getBoundingClientRect().right,togglesRight:toggles.getBoundingClientRect().right,listRight:list.getBoundingClientRect().right})})}))`);
+            assert.ok(layout.page<=width,'The '+kind+' page fits the viewport at '+width+'px: '+JSON.stringify(layout));
+            assert.ok(layout.togglesRight<=layout.listRight+1,'Row switches stay inside the '+kind+' list at '+width+'px: '+JSON.stringify(layout));
+        }
+    }
+    await send('Emulation.setDeviceMetricsOverride',{width:1400,height:900,deviceScaleFactor:1,mobile:false});
+    const tabWidths=await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>{const tabWidth=name=>{showTab(name);return Math.round(document.getElementById('the-editor').getBoundingClientRect().width)};const rowWidth=(tab,selector)=>{showTab(tab);const element=document.querySelector(selector);return element?Math.round(element.getBoundingClientRect().width):0};resolve({home:tabWidth('home'),weapons:tabWidth('weapons'),towers:tabWidth('towers'),shrines:tabWidth('shrines'),map:tabWidth('map'),homeRow:rowWidth('home','#tab-home .row-items'),weaponRow:rowWidth('weapons','#container-weapons .row-items'),towerRow:rowWidth('towers','#tower-row-0'),shrineRow:rowWidth('shrines','#shrine-row-0')})}))`);
+    assert.ok(tabWidths.map>tabWidths.home+200,'Only the map page is widened on a large window: '+JSON.stringify(tabWidths));
+    assert.ok(tabWidths.home===tabWidths.weapons && tabWidths.towers===tabWidths.home && tabWidths.shrines===tabWidths.home,'Non-map pages keep one shared width on a large window: '+JSON.stringify(tabWidths));
+    assert.ok(Math.abs(tabWidths.homeRow-tabWidths.weaponRow)<2 && Math.abs(tabWidths.towerRow-tabWidths.weaponRow)<20 && Math.abs(tabWidths.shrineRow-tabWidths.weaponRow)<20,'Home and location rows match the inventory row width (scrollbar allowance): '+JSON.stringify(tabWidths));
     assert.deepEqual(uncaught,[],'No uncaught JavaScript errors');
     console.log('PASS',path.basename(fixture),JSON.stringify({...result,modifiers,equipmentSettings,extras,runes,selectorFiltering,obliterator,durability,expansion}));
 }
@@ -540,7 +562,8 @@ async function expansionChecks(fixtures, originalBase64){
         SavegameEditor.save();await load(tempFile._u8array.slice());
         check(BOTW_Data.LOCATION_GROUPS.towers.every(hash=>field(hash)===0),'Cleared visits survive save and reimport');
         visitLocationGroup('towers');check(messages.at(-1).includes('本次新增访问 15'),'After clearing, all towers can be marked visited again');
-        for(const group of ['towers','stables','towns','beasts','other','shrines'])check(!!document.querySelector('button[onclick="clearLocationGroup(\''+group+'\')"]'),'Every location category has a clear visit button');
+        for(const group of ['stables','towns','beasts','other'])check(!!document.querySelector('button[onclick="clearLocationGroup(\''+group+'\')"]'),'Every remaining home location category has a clear visit button');
+        for(const kind of ['towers','shrines'])check(!!document.querySelector('button[onclick="batchLocation(\''+kind+'\',\'visit\')"]') && !!document.querySelector('button[onclick="batchLocation(\''+kind+'\',\'clear\')"]'),'The '+kind+' page has its own visit and clear buttons');
         const beforeClose=tempFile._u8array.slice(),visitedBefore=BOTW_Data.LOCATION_GROUPS.towers.map(field);
         closeAllTowers();check(BOTW_Data.MAP_TOWER_OPEN.every(hash=>field(hash)===0),'Closing towers clears their map activation flags');
         check(messages.at(-1).includes('本次关闭 15') && messages.at(-1).includes('0 / 15'),'Tower closing reports changed and remaining counts');
@@ -1194,6 +1217,140 @@ async function runeChecks(fixtures, originalBase64){
         }
     }
     await load(original);
+    return {checks,fixtures:fixtures.length};
+}
+
+async function locationRowChecks(fixtures, originalBase64){
+    let checks=0;
+    const check=(value,message)=>{if(!value)throw new Error(message);checks++};
+    const equal=(a,b,message)=>check(JSON.stringify(a)===JSON.stringify(b),message+': '+JSON.stringify({actual:a,expected:b}));
+    const original=Uint8Array.from(atob(originalBase64),c=>c.charCodeAt(0));
+    async function load(bytes){
+        loadSavegameFiles([new File([bytes],'game_data.sav')]);
+        for(let i=0;i<200;i++){if(tempFile && tempFile._u8array && document.getElementById('icon0')){await new Promise(r=>setTimeout(r,40));return}await new Promise(r=>setTimeout(r,20))}
+        throw new Error('Location fixture failed to load');
+    }
+    const fresh=fixtures.find(fixture=>fixture.name==='game_data_simple_no_extra_bag_cell.sav');
+    if(!fresh)return {checks,skipped:'early save unavailable'};
+    const towers=BOTW_Data.LOCATION_GROUPS.towers,shrines=BOTW_Data.LOCATION_GROUPS.shrines;
+    const towerOpen=BOTW_Data.MAP_TOWER_OPEN,shrineOpen=BOTW_Data.SHRINE_OPEN;
+    const read=hash=>{const offset=SavegameEditor._searchHash(hash);return typeof offset==='number'?tempFile.readU32(offset+4):null;};
+    const offsetOf=hash=>{const offset=SavegameEditor._searchHash(hash);return typeof offset==='number'?offset+4:null;};
+    const rows=kind=>document.querySelectorAll('#location-list-'+kind+' .location-row');
+    const visible=kind=>Array.from(rows(kind)).filter(row=>!row.hidden);
+    const field=(kind,type,index)=>document.getElementById((kind==='towers'?'tower':'shrine')+'-'+type+'-'+index);
+    const toggle=(kind,type,index,value)=>{const input=field(kind,type,index);input.checked=value;input.dispatchEvent(new Event('change',{bubbles:true}))};
+    const savedAlert=MarcDialogs.alert;let alertMessage='';
+    MarcDialogs.alert=message=>{alertMessage=String(message)};
+    try{
+        await load(Uint8Array.from(atob(fresh.data),c=>c.charCodeAt(0)));
+        equal(rows('towers').length,towers.length,'Tower page renders one row per tower');
+        equal(rows('shrines').length,shrines.length,'Shrine page renders one row per shrine');
+        equal(document.getElementById('tower-row-0').querySelector('.location-name').textContent,BOTW_Data.TOWER_NAMES[0],'Tower rows show the tower name');
+        equal(document.getElementById('shrine-row-0').querySelector('.location-name').textContent,BOTW_Data.SHRINE_NAMES[0],'Shrine rows show the shrine name');
+        check(document.getElementById('shrine-row-0').querySelector('.location-meta').textContent.includes('编号 '+String(BOTW_Data.SHRINE_NUMBERS[0]).padStart(3,'0')),'Shrine rows show the three-digit shrine number');
+        check(document.getElementById('shrine-row-0').querySelector('.location-meta').textContent.includes(BOTW_Data.SHRINE_TRIALS[0]),'Shrine rows show the trial name');
+        const groups=Array.from(document.querySelectorAll('#location-list-shrines .location-group'));
+        equal(groups.map(group=>group.dataset.region),BOTW_Data.SHRINE_REGION_ORDER,'Shrine rows are grouped by tower region in map order');
+        equal(groups.reduce((sum,group)=>sum+group.querySelectorAll('.location-row').length,0),shrines.length,'Every shrine row belongs to a region group');
+        check(groups.every(group=>group.querySelector('.location-group-title').textContent.includes('座')),'Region headers show their shrine count');
+        equal(rows('towers')[0].querySelectorAll('input[type=checkbox]').length,2,'Each tower row has visit and map switches');
+        check(!!document.querySelector('#tab-button-towers .tab-icon.towers') && !!document.querySelector('#tab-button-shrines .tab-icon.shrines'),'Both pages have their own toolbar entry');
+        check(!document.querySelector('#tab-home #location-list-towers'),'Towers are no longer listed on the home page');
+        showTab('weapons');
+        const inventoryRow=document.querySelector('#container-weapons .row-items');
+        const inventoryHeader=document.querySelector('#tab-weapons .item-list-header');
+        const weaponTitleLeft=document.querySelector('#tab-weapons h3').getBoundingClientRect().left;
+        const weaponRowWidth=inventoryRow.getBoundingClientRect().width;
+        const weaponRowLeft=inventoryRow.getBoundingClientRect().left;
+        showTab('towers');
+        const towerRow=document.getElementById('tower-row-0');
+        check(getComputedStyle(towerRow).backgroundColor===getComputedStyle(inventoryRow).backgroundColor,'Location rows share the inventory card background');
+        check(getComputedStyle(towerRow).paddingLeft===getComputedStyle(inventoryRow).paddingLeft,'Location rows share the inventory row padding');
+        check(!!towerRow.querySelector('.location-toggle-track'),'Location switches reuse the home page switch style');
+        check(!!towerRow.querySelector('.location-icon'),'Tower rows show the tower icon');
+        const towerRect=towerRow.getBoundingClientRect();
+        check(Math.abs(towerRect.left-weaponRowLeft)<1 && Math.abs(towerRect.width-weaponRowWidth)<20,'Tower rows align with the inventory row gutter and width: '+JSON.stringify({tower:{left:towerRect.left,width:towerRect.width},inventory:{left:weaponRowLeft,width:weaponRowWidth}}));
+        check(Math.abs(document.querySelector('#tab-towers h3').getBoundingClientRect().left-weaponTitleLeft)<1,'The tower page title aligns with inventory pages');
+        showTab('shrines');
+        const shrineRect=document.getElementById('shrine-row-0').getBoundingClientRect();
+        check(Math.abs(shrineRect.left-weaponRowLeft)<1 && Math.abs(shrineRect.width-weaponRowWidth)<20,'Shrine rows align with the inventory row gutter and width: '+JSON.stringify({shrine:{left:shrineRect.left,width:shrineRect.width},inventory:{left:weaponRowLeft,width:weaponRowWidth}}));
+        check(!!document.querySelector('#shrine-row-0 .location-icon.shrines'),'Shrine rows show the shrine icon');
+        check(getComputedStyle(document.querySelector('#location-list-shrines .location-group-title')).color===getComputedStyle(inventoryHeader).color,'Region headers use the inventory header color');
+        showTab('towers');
+        equal([document.getElementById('tab-towers').style.display,document.getElementById('tab-home').style.display,document.getElementById('add-item-button').style.display],['block','none','none'],'The tower page opens as its own tab');
+        showTab('shrines');
+        equal([document.getElementById('tab-shrines').style.display,document.getElementById('tab-towers').style.display],['block','none'],'The shrine page opens as its own tab');
+        equal([field('towers','visit',0).checked,field('towers','open',14).checked,field('shrines','visit',0).checked], [false,false,false],'Switches reflect the unvisited early save');
+        SavegameEditor.save();
+        const baseline=tempFile._u8array.slice();
+        const allowed=[offsetOf(towers[0]),offsetOf(towerOpen[1])];
+        toggle('towers','visit',0,true);
+        toggle('towers','open',1,true);
+        SavegameEditor.save();
+        equal([read(towers[0]),read(towerOpen[1])],[1,1],'Individual tower switches save the matching visit and map flags');
+        equal([read(towers[1]),read(towerOpen[0]),read(towerOpen[2])],[0,0,0],'Individual tower switches leave other towers untouched');
+        let unrelated=0;
+        for(let i=0;i<baseline.length;i++)if(baseline[i]!==tempFile._u8array[i] && !allowed.some(start=>start!==null && i>=start && i<start+4))unrelated++;
+        equal(unrelated,0,'Individual tower edits preserve every unrelated save byte');
+        const countText=document.getElementById('location-count-towers').textContent;
+        check(countText.includes('已访问 1 / 15') && countText.includes('地图开启 1 / 15'),'The tower counter reflects individual switches: '+countText);
+        await load(tempFile._u8array.slice());
+        equal([field('towers','visit',0).checked,field('towers','open',1).checked,field('towers','visit',1).checked],[true,true,false],'Individual tower switches survive save and reimport');
+        alertMessage='';batchLocation('towers','visit');
+        check(alertMessage.includes('高塔') && alertMessage.includes('15'),'Visit-all reports the tower group: '+alertMessage);
+        equal(towers.map(read),towers.map(()=>1),'Visit-all marks every tower visited');
+        alertMessage='';batchLocation('towers','open');
+        equal([towerOpen.map(read),towers.map(read)],[towerOpen.map(()=>1),towers.map(()=>1)],'Open-all opens every tower map marker and keeps visits');
+        alertMessage='';batchLocation('towers','close');
+        equal([towerOpen.map(read),towers.map(read).every(value=>value===1)],[towerOpen.map(()=>0),true],'Close-all clears every tower map marker without clearing visits');
+        alertMessage='';batchLocation('towers','clear');
+        equal([towers.map(read),towerOpen.map(read)],[towers.map(()=>0),towerOpen.map(()=>0)],'Clear-all resets every tower visit and map flag');
+        equal(document.querySelectorAll('#location-list-towers input[type=checkbox]:checked').length,0,'Batch changes refresh the tower switches');
+        SavegameEditor.save();
+        await load(tempFile._u8array.slice());
+        equal(document.querySelectorAll('#location-list-towers input[type=checkbox]:checked').length,0,'Cleared towers stay cleared after save and reimport');
+        const filter=document.getElementById('location-filter-towers');
+        filter.value='初始';SavegameEditor._filterLocationRows('towers');
+        equal(visible('towers').map(row=>row.querySelector('.location-name').textContent),[BOTW_Data.TOWER_NAMES[6]],'Filtering narrows the tower list to matching names');
+        check(document.getElementById('location-count-towers').textContent.includes('筛选显示 1 项'),'The tower counter reports the filtered total');
+        filter.value='';SavegameEditor._filterLocationRows('towers');
+        equal(visible('towers').length,towers.length,'Clearing the tower filter restores every row');
+        const shrineFilter=document.getElementById('location-filter-shrines');
+        shrineFilter.value='001';SavegameEditor._filterLocationRows('shrines');
+        equal(visible('shrines').map(row=>row.querySelector('.location-name').textContent),[BOTW_Data.SHRINE_NAMES[BOTW_Data.SHRINE_NUMBERS.indexOf(1)]],'Filtering the shrine list matches the three-digit number');
+        shrineFilter.value='玛·奥努';SavegameEditor._filterLocationRows('shrines');
+        equal(visible('shrines').map(row=>row.querySelector('.location-name').textContent),['玛·奥努神庙'],'Filtering the shrine list matches the shrine name');
+        shrineFilter.value='磁力';SavegameEditor._filterLocationRows('shrines');
+        equal(visible('shrines').map(row=>row.querySelector('.location-name').textContent),['玛·奥努神庙'],'Filtering the shrine list matches the trial name');
+        equal(Array.from(document.querySelectorAll('#location-list-shrines .location-group')).filter(group=>!group.hidden).map(group=>group.dataset.region),['初始之塔'],'Filtering hides region groups without matches');
+        shrineFilter.value='';SavegameEditor._filterLocationRows('shrines');
+        equal(Array.from(document.querySelectorAll('#location-list-shrines .location-group')).filter(group=>group.hidden).length,0,'Clearing the shrine filter restores every region group');
+        alertMessage='';batchLocation('towers','unpin');
+        const pinsBefore=mapPinCount;
+        alertMessage='';document.querySelector('#tower-row-6 .location-pin').click();
+        check(alertMessage.includes('已将'+BOTW_Data.TOWER_NAMES[6]+'添加到地图图钉'),'A tower row pin button adds that tower: '+alertMessage);
+        equal(mapPinCount,pinsBefore+1,'The tower pin button adds exactly one map pin');
+        alertMessage='';document.querySelector('#tower-row-6 .location-pin').click();
+        check(alertMessage.includes('未添加图钉'),'Pinning the same tower again is rejected: '+alertMessage);
+        alertMessage='';batchLocation('towers','unpin');
+        check(alertMessage.includes('已移除 1 个'),'Remove-pins deletes the tower pin: '+alertMessage);
+        equal(mapPinCount,pinsBefore,'Removing tower pins restores the original pin count');
+        alertMessage='';batchLocation('towers','pin');
+        check(alertMessage.includes('已添加 '+towers.length+' 个高塔图钉'),'Pin-all adds a pin for every unvisited tower: '+alertMessage);
+        alertMessage='';batchLocation('towers','unpin');
+        equal(mapPinCount,pinsBefore,'Unpin-all removes every tower pin');
+        alertMessage='';batchLocation('shrines','open');
+        equal([shrineOpen.map(read),shrines.map(read)],[shrineOpen.map(()=>1),shrines.map(()=>1)],'Opening every shrine teleport point also records every shrine visit');
+        alertMessage='';batchLocation('shrines','close');
+        equal(shrineOpen.map(read),shrineOpen.map(()=>0),'Closing every shrine teleport point clears the map flags');
+        SavegameEditor.save();
+        await load(tempFile._u8array.slice());
+        equal([shrineOpen.map((hash,index)=>field('shrines','open',index).checked),shrines.map((hash,index)=>field('shrines','visit',index).checked)],[shrineOpen.map(()=>false),shrines.map(()=>true)],'Shrine batch changes persist across save and reimport');
+    } finally {
+        MarcDialogs.alert=savedAlert;
+        await load(original);
+    }
     return {checks,fixtures:fixtures.length};
 }
 

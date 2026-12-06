@@ -612,6 +612,181 @@ SavegameEditor={
 		}
 		return result;
 	},
+	_locationData:function(kind){
+		var towers=kind==='towers';
+		return {
+			kind:kind,
+			label:towers?'高塔':'神庙',
+			prefix:towers?'tower':'shrine',
+			list:'location-list-'+kind,
+			filter:'location-filter-'+kind,
+			count:'location-count-'+kind,
+			hashes:BOTW_Data.LOCATION_GROUPS[kind]||[],
+			open:towers?BOTW_Data.MAP_TOWER_OPEN:BOTW_Data.SHRINE_OPEN,
+			names:towers?BOTW_Data.TOWER_NAMES:BOTW_Data.SHRINE_NAMES,
+			numbers:towers?null:BOTW_Data.SHRINE_NUMBERS,
+			trials:towers?null:BOTW_Data.SHRINE_TRIALS,
+			regions:towers?null:BOTW_Data.SHRINE_REGIONS
+		};
+	},
+	_locationRowName:function(data,index){
+		return data.names[index] || data.label+' '+(index+1);
+	},
+	_locationRowText:function(data,index){
+		var parts=[data.names[index]||''];
+		if(data.numbers)parts.push(String(data.numbers[index]).padStart(3,'0'));
+		if(data.trials && data.trials[index])parts.push(data.trials[index]);
+		return parts.join(' ').toLowerCase();
+	},
+	_buildShrineGroups:function(data,host){
+		var groups={},order=[];
+		for(var i=0;i<data.hashes.length;i++){
+			var region=data.regions[i] || '其他';
+			if(!groups[region]){
+				var group=document.createElement('div');
+				group.className='location-group';
+				group.dataset.region=region;
+				var title=document.createElement('h4');
+				title.className='location-group-title';
+				title.textContent=region;
+				var rows=document.createElement('div');
+				rows.className='location-group-rows';
+				group.append(title,rows);
+				groups[region]=group;
+				order.push(region);
+			}
+			groups[region].lastChild.appendChild(this._createLocationRow(data,i));
+		}
+		var sorted=(BOTW_Data.SHRINE_REGION_ORDER||[]).filter(function(region){return !!groups[region];});
+		order.forEach(function(region){if(sorted.indexOf(region)<0)sorted.push(region);});
+		for(var j=0;j<sorted.length;j++)host.appendChild(groups[sorted[j]]);
+	},
+	_createLocationRow:function(data,index){
+		var self=this;
+		var row=document.createElement('div');
+		row.className='location-row';
+		row.id=data.prefix+'-row-'+index;
+		var icon=document.createElement('span');
+		icon.className='location-icon '+data.kind;
+		icon.setAttribute('aria-hidden','true');
+		var name=document.createElement('span');
+		name.className='location-name';
+		name.textContent=this._locationRowName(data,index);
+		var wrap=document.createElement('span');
+		wrap.className='location-name-wrap';
+		wrap.appendChild(name);
+		if(data.numbers){
+			var meta=document.createElement('span');
+			meta.className='location-meta';
+			var parts=[];
+			if(data.trials[index])parts.push(data.trials[index]);
+			parts.push('编号 '+String(data.numbers[index]).padStart(3,'0'));
+			meta.textContent=parts.join(' · ');
+			wrap.appendChild(meta);
+		}
+		var toggles=document.createElement('span');
+		toggles.className='location-toggles';
+		[['visit','访问'],['open',data.kind==='towers'?'地图':'传送点']].forEach(function(pair){
+			var label=document.createElement('label');
+			label.className='location-toggle';
+			var input=document.createElement('input');
+			input.type='checkbox';
+			input.id=data.prefix+'-'+pair[0]+'-'+index;
+			input.addEventListener('change',function(){self._locationChanged(data.kind,index,pair[0]);});
+			var track=document.createElement('span');
+			track.className='location-toggle-track';
+			track.setAttribute('aria-hidden','true');
+			var text=document.createElement('span');
+			text.className='location-toggle-text';
+			text.textContent=pair[1];
+			label.append(input,track,text);
+			toggles.appendChild(label);
+		});
+		var pin=document.createElement('button');
+		pin.type='button';
+		pin.className='location-pin';
+		pin.textContent='图钉';
+		pin.setAttribute('aria-label','将'+name.textContent+'添加到地图图钉');
+		pin.addEventListener('click',function(){pinLocation(data.kind,index);});
+		toggles.appendChild(pin);
+		row.append(icon,wrap,toggles);
+		return row;
+	},
+	_loadLocationRows:function(kind){
+		var data=this._locationData(kind),host=document.getElementById(data.list);
+		if(!host)return;
+		if(host.dataset.kind!==kind || host.querySelectorAll('.location-row').length!==data.hashes.length){
+			host.replaceChildren();
+			host.dataset.kind=kind;
+			if(kind==='shrines')this._buildShrineGroups(data,host);
+			else for(var i=0;i<data.hashes.length;i++)host.appendChild(this._createLocationRow(data,i));
+		}
+		var offsets=this._hashOffsetMap();
+		for(var j=0;j<data.hashes.length;j++){
+			var fields=[['visit',data.hashes[j]],['open',data.open[j]]];
+			for(var k=0;k<fields.length;k++){
+				var field=document.getElementById(data.prefix+'-'+fields[k][0]+'-'+j);
+				var offset=offsets[fields[k][1]];
+				field.disabled=typeof offset!=='number';
+				field.checked=!field.disabled && tempFile.readU32(offset)!==0;
+				field.dataset.dirty='0';
+			}
+		}
+		this._updateLocationCount(kind);
+	},
+	_locationChanged:function(kind,index,field){
+		var data=this._locationData(kind);
+		document.getElementById(data.prefix+'-'+field+'-'+index).dataset.dirty='1';
+		this._updateLocationCount(kind);
+	},
+	_saveLocationRows:function(kind){
+		var data=this._locationData(kind),offsets=this._hashOffsetMap();
+		var fields=[['visit',data.hashes],['open',data.open]];
+		for(var k=0;k<fields.length;k++){
+			for(var i=0;i<fields[k][1].length;i++){
+				var field=document.getElementById(data.prefix+'-'+fields[k][0]+'-'+i);
+				if(!field || field.disabled || field.dataset.dirty!=='1')continue;
+				var offset=offsets[fields[k][1][i]];
+				if(typeof offset==='number')tempFile.writeU32(offset,field.checked?1:0);
+				field.dataset.dirty='0';
+			}
+		}
+	},
+	_updateLocationCount:function(kind){
+		var data=this._locationData(kind),host=document.getElementById(data.count);
+		if(!host)return;
+		var visit=0,open=0,present=0,visible=0;
+		var filter=document.getElementById(data.filter);
+		var query=(filter&&filter.value?filter.value:'').trim().toLowerCase();
+		var groups=data.regions?{}:null;
+		for(var i=0;i<data.hashes.length;i++){
+			var row=document.getElementById(data.prefix+'-row-'+i);
+			var shown=!query || (row && this._locationRowText(data,i).indexOf(query)>=0);
+			if(row)row.hidden=!shown;
+			if(groups && row){var region=data.regions[i];groups[region]=groups[region]||{visible:0,total:0};groups[region].total++;}
+			if(!shown)continue;
+			visible++;
+			if(groups)groups[data.regions[i]].visible++;
+			var visitField=document.getElementById(data.prefix+'-visit-'+i);
+			if(!visitField || visitField.disabled)continue;
+			present++;
+			if(visitField.checked)visit++;
+			if(document.getElementById(data.prefix+'-open-'+i).checked)open++;
+		}
+		if(groups){
+			var list=document.getElementById(data.list);
+			for(var region in groups){
+				var group=list && list.querySelector('.location-group[data-region="'+region+'"]');
+				if(!group)continue;
+				group.hidden=groups[region].visible===0;
+				group.querySelector('.location-group-title').textContent=region+(query?'（'+groups[region].visible+' / '+groups[region].total+' 座）':'（'+groups[region].total+' 座）');
+			}
+		}
+		host.textContent='已访问 '+visit+' / '+present+'，'+(kind==='towers'?'地图':'传送点')+'开启 '+open+' / '+present+(query?'（筛选显示 '+visible+' 项）':'');
+	},
+	_filterLocationRows:function(kind){
+		this._updateLocationCount(kind);
+	},
 	_getEquipmentCount:function(category, exceptIndex){
 		var count=0;
 		for(var i=0; i<this.Constants.MAX_ITEMS; i++){
@@ -2436,6 +2611,18 @@ SavegameEditor={
 		tempFile.fileName='game_data.sav';
 		this._loadEquipmentSettings();
 		this._loadRunes();
+		this._loadLocationRows('towers');
+		this._loadLocationRows('shrines');
+		var foodPresets=document.getElementById('select-food-preset');
+		if(!foodPresets.options.length){
+			var groups={};
+			BOTW_FOOD_PRESETS.forEach(function(preset,i){
+				var group=groups[preset.group];
+				if(!group){group=document.createElement('optgroup');group.label=preset.group;groups[preset.group]=group;foodPresets.appendChild(group);}
+				group.appendChild(new Option(preset.name,String(i)));
+			});
+			this.renderFoodPresetPreview();
+		}
 
 
 		/* prepare editor */
@@ -2565,6 +2752,8 @@ SavegameEditor={
 	save:function(){
 		this._saveEquipmentSettings();
 		this._saveRunes();
+		this._saveLocationRows('towers');
+		this._saveLocationRows('shrines');
 		/* STATS */
 		/* 统计 */
 		tempFile.writeU32(this.Offsets.RUPEES, getValue('rupees'));
@@ -2668,7 +2857,11 @@ function showTab(newTab){
 		document.getElementById('tab-'+availableTabs[i]).style.display=currentTab===availableTabs[i]?'block':'none';
 	}
 
-	document.getElementById('add-item-button').style.display=(newTab==='home' || newTab==='horses' || newTab==='master' || newTab==='about')? 'none':'block';
+	document.getElementById('the-editor').classList.toggle('map-active', newTab==='map');
+	document.getElementById('add-item-button').style.display=(newTab==='home' || newTab==='map' || newTab==='towers' || newTab==='shrines' || newTab==='horses' || newTab==='clothes' || newTab==='master' || newTab==='about')? 'none':'block';
+
+	if(newTab==='map') BOTWMap.open();
+	if(newTab==='horses') SavegameEditor._updateHorseRows();
 
 	if(newTab==='master'){
 		if(BOTWMasterEditor.isLoaded())
@@ -2881,6 +3074,22 @@ function closeMapTargets(hashes, name, suffix){
 }
 function closeAllTowers(){closeMapTargets(BOTW_Data.MAP_TOWER_OPEN,'高塔地图标记');}
 function closeAllShrines(){closeMapTargets(BOTW_Data.SHRINE_OPEN,'神庙传送点');}
+function pinLocation(kind,index){
+	var data=SavegameEditor._locationData(kind),name=SavegameEditor._locationRowName(data,index);
+	var count=addToMap([data.hashes[index]],SavegameEditor.Constants.ICON_TYPES.STAR);
+	MarcDialogs.alert(count?'已将'+name+'添加到地图图钉。':'未添加图钉：'+name+'已访问，或地图上已有同位置图钉。');
+}
+function batchLocation(kind,action){
+	/* Keep unsaved per-row toggles before running a batch command. */
+	SavegameEditor._saveLocationRows(kind);
+	if(action==='visit')visitLocationGroup(kind);
+	else if(action==='clear')clearLocationGroup(kind);
+	else if(action==='open'){if(kind==='towers')openAllTowers();else openAllShrines();}
+	else if(action==='close'){if(kind==='towers')closeAllTowers();else closeAllShrines();}
+	else if(action==='pin')pinLocationGroup(kind);
+	else if(action==='unpin')removeGroupPins(kind);
+	SavegameEditor._loadLocationRows(kind);
+}
 function setCompendiumToStock(){
 	var setToStock=0;
 	for(var i=0; i<BOTW_Data.PICTURE_BOOK_SIZE.length; i++){

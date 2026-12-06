@@ -653,6 +653,20 @@ button.active > i.tab-icon.about {
     background-image: url('../assets/about.svg');
 }
 
+i.tab-icon.towers, button:active > i.tab-icon.towers, button.active > i.tab-icon.towers,
+i.tab-icon.shrines, button:active > i.tab-icon.shrines, button.active > i.tab-icon.shrines {
+    background-size: 32px 32px;
+    background-position: center;
+}
+
+i.tab-icon.towers, button:active > i.tab-icon.towers, button.active > i.tab-icon.towers {
+    background-image: url('../assets/tower.svg');
+}
+
+i.tab-icon.shrines, button:active > i.tab-icon.shrines, button.active > i.tab-icon.shrines {
+    background-image: url('../assets/shrine.svg');
+}
+
 
 /* header+toolbar+footer */
 #header {
@@ -922,6 +936,19 @@ button.no-text.with-icon:before {
 .wrapper {
     max-width: 1000px;
     margin: 0 auto
+}
+
+/* 只有地图页加宽，其余页面与物品页保持同一宽度 */
+@media (min-width: 1040px) {
+    #the-editor.map-active {
+        max-width: min(1440px, calc(100vw - 24px))
+    }
+}
+
+/* 首页与物品页共用 44px 的编号 / 对齐留白 */
+#tab-home {
+    padding-left: 44px;
+    box-sizing: border-box
 }
 
 
@@ -2026,3 +2053,229 @@ i.tab-icon.map, button:active > i.tab-icon.map, button.active > i.tab-icon.map {
 .map-position-marker.warp { width:32px; height:32px; background:#182c45; border-color:#a5e6ff; overflow:hidden; }
 .map-position-marker.warp img { width:64px; height:64px; max-width:none; position:absolute; top:0; left:0; transform:scale(.5); transform-origin:top left; }
 @media (max-width:600px) { .map-tools { width:88px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); } .map-tools-handle, .map-tools-separator { grid-column:1 / -1; } .map-tools button { height:37px; } .map-tools button span { font-size:17px; line-height:17px; } .map-tools #map-fit { grid-column:1 / -1; } }
+
+/* 高塔 / 神庙：逐行编辑，行样式与武器 / 弓箭 / 盾牌物品行一致 */
+#tab-towers > h3, #tab-shrines > h3 {
+    margin-left: 44px
+}
+
+#tab-towers > p.home-setting-detail,
+#tab-shrines > p.home-setting-detail {
+    width: auto;
+    margin: 0 0 12px 44px
+}
+
+.location-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 12px 44px;
+}
+
+.location-toolbar input {
+    width: 220px;
+    max-width: 100%;
+}
+
+.location-toolbar .home-setting-detail {
+    width: auto;
+    flex: 1 1 260px;
+}
+
+.location-list {
+    max-height: 56vh;
+    overflow-y: auto;
+    margin: 0 0 16px 44px;
+}
+
+.location-group[hidden] {
+    display: none;
+}
+
+.location-group-title {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0 0 6px;
+    padding: 8px 12px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #b99f65;
+    background: rgba(15, 27, 45, 0.96);
+    border-bottom: 1px solid #4a58867d;
+}
+
+.location-group-rows {
+    padding: 0;
+}
+
+.location-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    margin-bottom: 4px;
+    padding: 10px;
+    background-color: rgb(187 221 250 / 13%);
+    backdrop-filter: blur(4px);
+}
+
+.location-row[hidden] {
+    display: none;
+}
+
+.location-row:hover {
+    background-color: rgb(187 221 250 / 20%);
+}
+
+.location-icon {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    background-color: #b99f65;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+    -webkit-mask-size: 30px 30px;
+    mask-size: 30px 30px;
+}
+
+.location-icon.towers {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' fill='none'%3E %3Cpath d='M10.5 27V12.5L16 7l5.5 5.5V27' stroke='%23fff' stroke-width='2.2' stroke-linejoin='round'/%3E %3Cpath d='M7 27h18' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E %3Cpath d='M13.5 27v-5.5h5V27' stroke='%23fff' stroke-width='2.2' stroke-linejoin='round'/%3E %3Cpath d='M16 7V3.5M13.8 5l2.2 2 2.2-2' stroke='%23fff' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E %3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' fill='none'%3E %3Cpath d='M10.5 27V12.5L16 7l5.5 5.5V27' stroke='%23fff' stroke-width='2.2' stroke-linejoin='round'/%3E %3Cpath d='M7 27h18' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E %3Cpath d='M13.5 27v-5.5h5V27' stroke='%23fff' stroke-width='2.2' stroke-linejoin='round'/%3E %3Cpath d='M16 7V3.5M13.8 5l2.2 2 2.2-2' stroke='%23fff' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E %3C/svg%3E");
+}
+
+.location-icon.shrines {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' fill='none'%3E %3Cpath d='M7.5 27V15a8.5 8.5 0 0 1 17 0v12' stroke='%23fff' stroke-width='2.2' stroke-linejoin='round'/%3E %3Cpath d='M4 27h24' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E %3Cpath d='M12.5 27v-7.5h7V27' stroke='%23fff' stroke-width='2.1' stroke-linejoin='round'/%3E %3Ccircle cx='16' cy='14.5' r='2' fill='%23fff'/%3E %3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' fill='none'%3E %3Cpath d='M7.5 27V15a8.5 8.5 0 0 1 17 0v12' stroke='%23fff' stroke-width='2.2' stroke-linejoin='round'/%3E %3Cpath d='M4 27h24' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E %3Cpath d='M12.5 27v-7.5h7V27' stroke='%23fff' stroke-width='2.1' stroke-linejoin='round'/%3E %3Ccircle cx='16' cy='14.5' r='2' fill='%23fff'/%3E %3C/svg%3E");
+}
+
+.location-name-wrap {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.location-name {
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+.location-meta {
+    font-size: 12px;
+    color: #bfb791;
+}
+
+.location-toggles {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 16px;
+    white-space: nowrap;
+}
+
+/* 与首页设置项相同的开关样式 */
+.location-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    color: #f9f5da;
+    cursor: pointer;
+}
+
+.location-toggle input {
+    position: absolute;
+    width: 0;
+    height: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.location-toggle-track {
+    position: relative;
+    display: inline-block;
+    flex: none;
+    width: 38px;
+    height: 22px;
+    border-radius: 11px;
+    background-color: #5c6b7a;
+    transition: background-color .2s;
+}
+
+.location-toggle-track::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background-color: #fff;
+    transition: left .2s;
+}
+
+.location-toggle input:checked + .location-toggle-track {
+    background-color: var(--绿色);
+}
+
+.location-toggle input:checked + .location-toggle-track::after {
+    left: 19px;
+}
+
+.location-toggle input:focus-visible + .location-toggle-track {
+    outline: 2px solid #ffda83;
+    outline-offset: 2px;
+}
+
+.location-toggle input:disabled + .location-toggle-track {
+    opacity: .35;
+}
+
+.location-pin {
+    min-width: 64px;
+    padding: 4px 10px;
+    font-size: 13px;
+    color: var(--白色);
+    background-color: var(--深蓝);
+}
+
+.location-pin:hover, .location-pin:focus-visible {
+    background-color: #28618a;
+}
+
+.location-batch {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0 24px 44px;
+}
+
+@media (max-width: 720px) {
+    #tab-home {
+        padding-left: 0;
+    }
+
+    #tab-towers > h3,
+    #tab-shrines > h3,
+    #tab-towers > p.home-setting-detail,
+    #tab-shrines > p.home-setting-detail,
+    .location-toolbar,
+    .location-list,
+    .location-batch {
+        margin-left: 0;
+    }
+
+    .location-row {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .location-toggles {
+        flex-wrap: wrap;
+    }
+}

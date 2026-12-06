@@ -1245,6 +1245,58 @@ Tainted canvases may not be exported.
 - `npm run test:desktop` 通过。
 - 未验证：游戏内按上键的实际菜单显示。当前存档已经是“能力齐全但菜单不开”的状态，建议直接用“全部解锁”后保存再进游戏确认；若仍不出现，需要再提供一份“进入神庙但尚未使用终端”的存档，以区分 `First_CDungeon` 与 `First_CDungeon_Riddle` / `Demo003_0` 各自的作用。
 
+## 2026-11-20 / R056：高塔与神庙独立页面
+
+### 需求
+
+- 把高塔和神庙从首页的“地点”分组里拆出来，各做一个单独选项卡：一行对应一座高塔或一座神庙，可以逐行操作，底部再提供批量操作。
+
+### 实现
+
+- 新增“高塔”“神庙”两个工具栏图标（`assets/tower.svg`、`assets/shrine.svg`）；首页只保留驿站、村镇、神兽地点和其他地点。
+- 每行显示名称、“访问”和“地图（传送点）”两个开关，以及“图钉”按钮。开关改动先标记为待保存，点“保存修改”后写入；图钉按钮会立即把该地点加到地图。
+- 神庙页补齐 136 座神庙的中文名称、试练名称和编号（120 座本篇 + 16 座 DLC），并按所属高塔区域分组，区域标题吸顶显示；没有匹配项的区域在筛选时自动隐藏。行高加大，名称与“试练 · 编号”分两行显示，不再拥挤。中文名称与试练名称整理自 [QuestFern 旷野之息神庙攻略](https://questfern.com/zh/botw/shrines/)，与存档里的 `Location_DungeonNNN` 编号一一对应。
+- `SavegameEditor._locationData`、`_locationRowName`、`_locationRowText`、`_buildShrineGroups`、`_createLocationRow`、`_loadLocationRows`、`_locationChanged`、`_saveLocationRows`、`_updateLocationCount`、`_filterLocationRows` 负责行渲染、区域分组、脏标记、写入、计数和筛选。
+- 顶部筛选框按高塔名称或神庙名称 / 试练 / 三位编号过滤列表，右侧计数显示已访问、地图 / 传送点已开启以及当前筛选出的行数。
+- 底部批量栏提供访问所有、清除访问、点亮高塔 / 开启传送点、关闭高塔地图 / 关闭传送点、将图钉添加到地图、移除图钉；`batchLocation(kind,action)` 会先写入当前逐行勾选，再执行批量命令并刷新列表。
+- `TOWER_NAMES`、`SHRINE_NAMES`、`SHRINE_TRIALS`、`SHRINE_REGIONS`、`SHRINE_REGION_ORDER` 放在 `zelda-botw.places.js`，与 `LOCATION_GROUPS.towers` / `LOCATION_GROUPS.shrines` 索引对齐，地图标记列表复用同一份名称；CSS 增加区域标题、行列表、工具栏、批量栏和 720px 以下换行样式。
+
+### 验证
+
+- `npm test` 通过：`locations` 45 项检查（15 / 136 行渲染、名称 / 试练 / 编号、区域分组与计数、逐行写入与保存重开、批量访问 / 开启 / 关闭 / 清除、按名称 / 试练 / 编号筛选与区域隐藏、图钉添加 / 重复添加 / 移除、无关字节不变）；1024 / 390 / 320 宽度下列表和开关不溢出。
+- `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`、`npm run test:desktop` 通过。
+- 未验证：游戏内传送与地图显示；当前只验证了存档字段。
+
+## 2026-11-21 / R057：统一高塔 / 神庙列表样式与页面宽度
+
+### 需求
+
+- 地图页需要更宽；其他页面保持一致的宽度。首页偏宽，新增的高塔与神庙页也偏宽。
+- 高塔 / 神庙列表项样式要和武器、弓箭、盾牌等物品页统一，不能再像另一套设计。
+
+### 实现
+
+- `showTab` 在切换到地图页时给 `#the-editor` 加上 `map-active`；窗口宽度 ≥ 1040px 时地图页最大宽度为 `min(1440px, 100vw - 24px)`，其余页面继续使用 1000px。
+- 首页补上与物品列表相同的 44px 左侧留白（`#tab-home`），高塔 / 神庙页的标题与说明也对齐到同一位置；720px 以下取消该留白，与原有移动端布局一致。
+- 高塔 / 神庙行改用与物品行相同的深色半透明卡片：`background-color: rgb(187 221 250 / 13%)`、`backdrop-filter: blur(4px)`、`padding: 10px`、行间距 4px；移除原来的浅色列表边框和米色分组标题条。
+- 每行新增高塔 / 神庙图标，图标以 CSS mask + 金色 `#b99f65` 着色，避免深色背景下看不清；区域标题改为物品表头同款金色文字与底边。
+- “访问”“地图 / 传送点”从普通复选框换成与首页设置项相同的滑动开关；图钉按钮改用深蓝底、白字，与“复制”按钮同一套按钮样式。
+- 图标使用内联 data URI 的 SVG mask，避免 `file://` 下外部 SVG mask 被浏览器拦截；网页版与桌面版表现一致。
+
+### 涉及文件
+
+- `zelda-botw/js/zelda-botw.js`
+- `zelda-botw/css/zelda-botw.css`
+- `zelda-botw/index.html`
+- `test/editor-regression.cjs`
+
+### 验证
+
+- `npm test` 通过：`locations` 54 项检查（原 45 项 + 行背景 / 内边距 / 行宽 / 标题对齐与物品行一致、开关与图标存在、区域标题颜色一致），并在 1400px 下断言只有地图页加宽、其余页面宽度一致、首页 / 高塔 / 神庙行与物品行同宽。
+- `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`、`npm run test:desktop` 通过。
+- 1400px 与 390px 截图确认：首页、武器页、高塔页、神庙页共用同一左边界和行样式，地图页占满窗口宽度。
+- 未验证：游戏内显示（本次只改界面样式，不涉及存档字段）。
+
 ## 2026-12-05 / R062：西卡技能解锁需要装备希卡之石
 
 ### 原始问题
