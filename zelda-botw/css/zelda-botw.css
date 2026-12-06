@@ -2021,10 +2021,17 @@ i.tab-icon.map, button:active > i.tab-icon.map, button.active > i.tab-icon.map {
 .material-bulk span { color:#d3c5a2; font-size:13px; }
 .food-preset-preview { margin:0 0 8px; color:#d8c9a3; font-size:12px; line-height:1.5; }
 .food-preset-preview:empty { display:none; }
-.food-calculator { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0; }
-.food-calculator label { margin:0; }
-#cook-slots { display:flex; flex-wrap:wrap; gap:6px; }
-#cook-slots select { max-width:180px; }
+.food-presets select { flex:0 1 560px; max-width:100%; }
+.food-calculator { display:grid; gap:10px; margin:12px 0 10px; padding:12px; background:rgb(187 221 250 / 8%); border:1px solid #4a58867d; border-radius:8px; }
+.food-calculator-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
+.food-calculator-head strong { color:#b99f65; font-size:14px; font-weight:600; }
+.food-calculator-head span { color:#d3c5a2; font-size:12px; }
+#cook-slots { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; }
+#cook-slots select { width:100%; max-width:none; min-width:0; }
+.food-calculator-actions { display:flex; justify-content:flex-end; }
+.food-calculator .food-preset-preview { margin:0; }
+@media (max-width:900px) { #cook-slots { grid-template-columns:repeat(2,minmax(0,1fr)); } .food-calculator-actions { justify-content:flex-start; } }
+@media (max-width:480px) { #cook-slots { grid-template-columns:1fr; } }
 .food-effect { display:inline-block; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; vertical-align:middle; color:#ffdc88; font-size:12px; white-space:nowrap; flex:0 1 auto; }
 
 .map-marker.custom { background:#bb405a; }
