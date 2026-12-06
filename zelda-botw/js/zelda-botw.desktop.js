@@ -184,12 +184,15 @@
 			var saveAsButton=document.createElement('button');
 			saveAsButton.id='desktop-save-as';
 			saveAsButton.type='button';
-			saveAsButton.className='button with-icon icon9';
-			saveAsButton.textContent='另存为';
+			saveAsButton.className='button with-icon icon9 icon-only';
+			saveAsButton.title='另存为';
+			saveAsButton.setAttribute('aria-label','另存为');
 			saveAsButton.addEventListener('click', function(){
 				saveNative(true).catch(report);
 			});
 			saveButton.parentNode.insertBefore(saveAsButton, saveButton.nextSibling);
+			if(window.MarcTooltips && MarcTooltips.add)
+				MarcTooltips.add('#desktop-save-as',{className:'dark',fixed:true});
 		}
 
 		try{

@@ -18,6 +18,12 @@ const saveData = readFileSync(fixture).toString('base64');
 const featureFixtures=['game_data_master_sword_150.sav','game_data_master_sword_180.sav','game_data_simple_no_extra_bag_cell.sav']
     .filter(name=>existsSync(path.join(root,'test',name)))
     .map(name=>({name,data:readFileSync(path.join(root,'test',name)).toString('base64')}));
+const trackerPath=process.env.BOTW_TEST_TRACKER || path.join(root,'test','trackblock00.sav');
+const trackerFixture=existsSync(trackerPath)?readFileSync(trackerPath).toString('base64'):null;
+const footprintPath=path.join(root,'test/save/footprint-shrine-probes/15-shrines/game_data.sav');
+const footprintFixture=existsSync(footprintPath)?readFileSync(footprintPath).toString('base64'):null;
+const zeldaSavePath=path.join(root,'test/save/footprint-zelda/game_data.sav');
+const zeldaSave=existsSync(zeldaSavePath)?readFileSync(zeldaSavePath).toString('base64'):null;
 const isUserMaterialFixture=createHash('sha256').update(Buffer.from(saveData,'base64')).digest('hex')==='2b70a17412d68ddfeccef4dcf4caadd6247bf568e5f5a17dbbd66ab3011d60eb';
 const profile = mkdtempSync(path.join(tmpdir(), 'botw-editor-test-'));
 const chrome = spawn(chromePath, [
@@ -89,6 +95,74 @@ async function main(){
     const obliterator = await evaluate('('+obliteratorChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
     const durability = await evaluate('('+durabilityChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
     const expansion = await evaluate('('+expansionChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
+    const foodPresets = await evaluate('('+foodPresetChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+','+JSON.stringify(zeldaSave)+')');
+    const footprint = await evaluate('('+footprintChecks.toString()+')('+JSON.stringify(footprintFixture)+','+JSON.stringify(saveData)+')');
+    const map = await evaluate('('+mapChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+','+JSON.stringify(trackerFixture)+')');
+    const handle=await evaluate(`(()=>{document.getElementById('map-tools-handle').scrollIntoView({block:'center'});const r=document.getElementById('map-tools-handle').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+    const toolbarBefore=await evaluate(`(()=>{const r=document.getElementById('map-tools').getBoundingClientRect();return {left:r.left,top:r.top}})()`);
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',x:handle.x,y:handle.y,button:'left',buttons:1,clickCount:1});
+    await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:handle.x+80,y:handle.y+30,button:'left',buttons:1});
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:handle.x+80,y:handle.y+30,button:'left',buttons:0,clickCount:1});
+    const toolbarAfter=await evaluate(`(()=>{const r=document.getElementById('map-tools').getBoundingClientRect();return {left:r.left,top:r.top}})()`);
+    assert.ok(toolbarAfter.left>toolbarBefore.left+50 && toolbarAfter.top>toolbarBefore.top+15,'The floating toolbar can be dragged: '+JSON.stringify({handle,toolbarBefore,toolbarAfter}));
+    await evaluate(`document.getElementById('map-tools').style.left='10px';document.getElementById('map-tools').style.top='10px'`);
+    if(process.env.BOTW_MAP_SCREENSHOT){await evaluate("showTab('map');document.querySelector('[data-map-tool=player]').click();document.getElementById('map-auto-height').checked=true;document.getElementById('map-auto-height').dispatchEvent(new Event('change'));window.scrollTo(0,0)");await new Promise(resolve=>setTimeout(resolve,300));const shot=await send('Page.captureScreenshot',{format:'png'});require('node:fs').writeFileSync(process.env.BOTW_MAP_SCREENSHOT,Buffer.from(shot.data,'base64'));}
+    const fit=await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>{showTab('map');document.querySelector('[data-map-tool=select]').click();document.getElementById('map-fit').click();window.scrollTo(0,0);requestAnimationFrame(()=>{const v=document.getElementById('map-viewport'),s=document.getElementById('map-surface'),r=v.getBoundingClientRect(),m=s.getBoundingClientRect();resolve({clientWidth:v.clientWidth,clientHeight:v.clientHeight,scrollWidth:v.scrollWidth,scrollHeight:v.scrollHeight,x:r.left+140,y:r.top+35,mapWidth:m.width,mapHeight:m.height})})}))`);
+    assert.ok(fit.scrollWidth<=fit.clientWidth+1 && fit.scrollHeight<=fit.clientHeight+1,'The map fits the viewport without scrolling initially: '+JSON.stringify(fit));
+    assert.ok(Math.abs(fit.mapWidth/fit.mapHeight-1.2)<0.001,'The map preserves its natural aspect ratio');
+    await send('Input.dispatchMouseEvent',{type:'mouseWheel',x:fit.x,y:fit.y,deltaX:0,deltaY:-600});
+    const zoom=await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>{const v=document.getElementById('map-viewport'),r=document.getElementById('map-surface').getBoundingClientRect();resolve({width:r.width,left:v.scrollLeft,top:v.scrollTop,scrollWidth:v.scrollWidth,scrollHeight:v.scrollHeight,clientWidth:v.clientWidth,clientHeight:v.clientHeight,pointX:(${fit.x}-r.left)/r.width,pointY:(${fit.y}-r.top)/r.height})}))`);
+    assert.ok(zoom.width>fit.mapWidth,'Mouse wheel zooms the map');
+    assert.ok(zoom.scrollWidth>zoom.clientWidth && zoom.scrollHeight>zoom.clientHeight,'Zooming beyond fit makes the map scrollable');
+    assert.ok(Math.abs(zoom.pointX-140/fit.mapWidth)<0.01 && Math.abs(zoom.pointY-35/fit.mapHeight)<0.01,'Wheel zoom stays anchored at the pointer');
+    await evaluate(`document.querySelector('[data-map-tool=player]').click()`);
+    const dragPosition=await evaluate(`[getValue('pos-x'),getValue('pos-y'),getValue('pos-z')]`);
+    const oldSelection=await evaluate(`document.getElementById('map-selection-name').textContent`);
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',x:fit.x,y:fit.y,button:'left',buttons:1,clickCount:1});
+    await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:fit.x-20,y:fit.y-20,button:'left',buttons:1});
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:fit.x-20,y:fit.y-20,button:'left',buttons:0,clickCount:1});
+    const dragged=await evaluate(`({left:document.getElementById('map-viewport').scrollLeft,top:document.getElementById('map-viewport').scrollTop,selected:document.getElementById('map-selection-name').textContent})`);
+    assert.ok(dragged.left>zoom.left && dragged.top>zoom.top,'Dragging pans the zoomed map: '+JSON.stringify({zoom,dragged}));
+    assert.equal(dragged.selected,oldSelection,'Dragging does not select a position');
+    assert.deepEqual(await evaluate(`[getValue('pos-x'),getValue('pos-y'),getValue('pos-z')]`),dragPosition,'Dragging with Link tool does not relocate Link');
+    await evaluate(`document.querySelector('[data-map-tool=select]').click();new Promise(resolve=>setTimeout(resolve,30))`);
+    const visibleMarker=await evaluate(`(()=>{const vr=document.getElementById('map-viewport').getBoundingClientRect();for(const m of document.querySelectorAll('#map-markers .tower, #map-markers .shrine')){const r=m.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;if(x>vr.left && x<vr.right && y>vr.top && y<Math.min(vr.bottom,innerHeight) && document.elementFromPoint(x,y)===m)return {x,y,name:m.title};}return null})()`);
+    assert.ok(visibleMarker,'A selectable map marker is visible');
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',x:visibleMarker.x,y:visibleMarker.y,button:'left',buttons:1,clickCount:1});
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:visibleMarker.x,y:visibleMarker.y,button:'left',buttons:0,clickCount:1});
+    assert.equal(await evaluate(`document.getElementById('map-selection-name').textContent`),visibleMarker.name,'A marker remains selectable after panning');
+    await evaluate(`document.querySelector('[data-map-tool=player]').click()`);
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',x:visibleMarker.x,y:visibleMarker.y,button:'left',buttons:1,clickCount:1});
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:visibleMarker.x,y:visibleMarker.y,button:'left',buttons:0,clickCount:1});
+    assert.equal(await evaluate(`document.getElementById('map-selection-name').textContent`),'林克位置已设置','Clicking a marker with the Link tool places Link immediately');
+    assert.equal(await evaluate(`document.getElementById('map-player-marker').hidden`),false,'The placed Link position is visible');
+    const freePoint=await evaluate(`(()=>{const v=document.getElementById('map-viewport').getBoundingClientRect(),s=document.getElementById('map-surface').getBoundingClientRect();for(let y=v.top+15;y<Math.min(v.bottom,innerHeight)-15;y+=25)for(let x=v.left+15;x<v.right-15;x+=25)if(document.getElementById('map-surface').contains(document.elementFromPoint(x,y)) && !document.elementFromPoint(x,y).closest('.map-marker'))return {x,y,worldX:Math.round(-6000+(x-s.left)*12000/s.width),worldZ:Math.round(-5000+(y-s.top)*10000/s.height)};return null})()`);
+    assert.ok(freePoint,'A blank map point can be selected');
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',x:freePoint.x,y:freePoint.y,button:'left',buttons:1,clickCount:1});
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:freePoint.x,y:freePoint.y,button:'left',buttons:0,clickCount:1});
+    assert.deepEqual(await evaluate(`[getValue('pos-x'),getValue('pos-z')]`),[freePoint.worldX,freePoint.worldZ],'Clicking a blank map location moves Link without entering coordinates');
+    await evaluate(`document.querySelector('[data-map-tool=select]').click();document.getElementById('map-fit').click()`);
+    await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
+    const touch=await evaluate(`(()=>{const r=document.getElementById('map-viewport').getBoundingClientRect();return {x:r.left+85,y:r.top+85}})()`);
+    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:touch.x,y:touch.y,id:1},{x:touch.x+40,y:touch.y,id:2}]});
+    await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:touch.x-20,y:touch.y,id:1},{x:touch.x+60,y:touch.y,id:2}]});
+    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    const pinchWidth=await evaluate(`document.getElementById('map-surface').getBoundingClientRect().width`);
+    assert.ok(pinchWidth>fit.mapWidth,'A two-finger pinch zooms the map');
+    await evaluate(`document.getElementById('map-fit').click();document.querySelector('[data-map-tool=player]').click()`);
+    const touchPoint=await evaluate(`(()=>{const v=document.getElementById('map-viewport').getBoundingClientRect(),s=document.getElementById('map-surface').getBoundingClientRect();for(let y=v.top+15;y<Math.min(v.bottom,innerHeight)-15;y+=25)for(let x=v.left+15;x<v.right-15;x+=25)if(document.getElementById('map-surface').contains(document.elementFromPoint(x,y))&&!document.elementFromPoint(x,y).closest('.map-marker'))return {x,y,worldX:Math.round(-6000+(x-s.left)*12000/s.width),worldZ:Math.round(-5000+(y-s.top)*10000/s.height)};return null})()`);
+    assert.ok(touchPoint,'A blank map point is available for touch');
+    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:touchPoint.x,y:touchPoint.y,id:3}]});
+    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    assert.deepEqual(await evaluate(`[getValue('pos-x'),getValue('pos-z')]`),[touchPoint.worldX,touchPoint.worldZ],'Tapping with the Link tool sets the position');
+    await send('Emulation.setTouchEmulationEnabled',{enabled:false});
+    await evaluate(`document.getElementById('map-fit').click()`);
+    const canvasPoint=await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>{showTab('map');document.querySelector('[data-map-tool=draw]').click();document.getElementById('map-viewport').scrollTop=0;window.scrollTo(0,0);const r=document.getElementById('map-surface').getBoundingClientRect();resolve({x:r.left+140,y:r.top+20})}))`);
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',x:canvasPoint.x,y:canvasPoint.y,button:'left',buttons:1,clickCount:1});
+    await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:canvasPoint.x+60,y:canvasPoint.y+40,button:'left',buttons:1});
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:canvasPoint.x+60,y:canvasPoint.y+40,button:'left',buttons:0,clickCount:1});
+    assert.ok((await evaluate(`document.getElementById('map-drawing-line').getAttribute('d')`)).includes('L'),'Pointer drag draws an actual footprint stroke');
+
     await evaluate(`setSaveCapture(new Blob([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aWQAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],{type:'image/png'}))`);
     for(const width of [1024,390]){
         await send('Emulation.setDeviceMetricsOverride',{width,height:768,deviceScaleFactor:1,mobile:false});
@@ -123,6 +197,274 @@ async function main(){
     }
     assert.deepEqual(uncaught,[],'No uncaught JavaScript errors');
     console.log('PASS',path.basename(fixture),JSON.stringify({...result,modifiers,equipmentSettings,extras,runes,selectorFiltering,obliterator,durability,expansion}));
+}
+
+async function foodPresetChecks(fixtures,originalBase64,zeldaBase64){
+    let checks=0;const check=(v,m)=>{if(!v)throw new Error(m);checks++};
+    const fresh=fixtures.find(f=>f.name==='game_data_simple_no_extra_bag_cell.sav');
+    if(!fresh)return {checks,skipped:'early save unavailable'};
+    const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+    async function load(data){loadSavegameFiles([new File([data],'game_data.sav')]);await new Promise(resolve=>setTimeout(resolve,200));}
+    await load(decode(fresh.data));showTab('food');
+    const initial=document.querySelectorAll('.item-number').length, initialFood=SavegameEditor._getFoodItemIndex(initial);
+    const select=document.getElementById('select-food-preset');
+    check(select.options.length===BOTW_FOOD_PRESETS.length,'Preset selector lists every recipe');
+    check(select.querySelectorAll('optgroup').length>0,'Preset selector groups recipes by dish');
+    const wmcIndices=BOTW_FOOD_PRESETS.map((recipe,index)=>({recipe,index})).filter(entry=>entry.recipe.group==='附魔素材（WMC）').map(entry=>entry.index);
+    check(wmcIndices.length===2,'Both WMC recipes are present');
+    const specialWmc=BOTW_FOOD_PRESETS.filter(recipe=>recipe.group==='特殊附魔料理（WMC）');
+    check(specialWmc.length===4,'All four complete WMC dishes are present');
+    const sniper=specialWmc.find(recipe=>recipe.name.includes('狙击')),spreader=specialWmc.find(recipe=>recipe.name.includes('散射')),shield=specialWmc.find(recipe=>recipe.name.includes('盾攻防')),friction=specialWmc.find(recipe=>recipe.name.includes('无摩擦'));
+    check(sniper && sniper.item==='Item_Cook_B_01' && sniper.health===120 && JSON.stringify(sniper.ingredients)===JSON.stringify(['Item_PlantGet_A','Item_InsectGet_F','Item_InsectGet_F','Item_Enemy_52','Item_Roast_41']),'Sniper bow dish matches its ingredients and value');
+    check(spreader && spreader.item==='Item_Cook_A_13' && spreader.health===120 && JSON.stringify(spreader.ingredients)===JSON.stringify(['BeeHome','Item_FishGet_I','Item_FishGet_I','Item_Enemy_48','Item_Roast_41']),'Spread bow dish matches its ingredients and value');
+    check(shield && shield.item==='Item_Cook_B_06' && shield.health===120 && shield.ingredients.filter(id=>id==='Item_Meat_11').length===4,'Shield dish uses four gourmet meats and value 120');
+    check(friction && friction.item==='Item_Cook_C_17' && friction.effect===13 && friction.level===1 && friction.health===0 && friction.time===660,'Frictionless shield elixir keeps its speed fields and zero value');
+    select.value='0';SavegameEditor.renderFoodPresetPreview();
+    check(document.getElementById('food-preset-preview').textContent.includes('售价'),'Preset preview shows the computed selling price');
+    select.value=String(BOTW_FOOD_PRESETS.indexOf(sniper));SavegameEditor.renderFoodPresetPreview();
+    check(document.getElementById('food-preset-preview').textContent.includes('附魔数值 +120'),'WMC preview explains the modifier');
+    const batchSize=55;let batchStart=0;
+    for(let p=0;p<BOTW_FOOD_PRESETS.length;p++){
+        if(p&&p%batchSize===0){await load(decode(fresh.data));showTab('food');batchStart=p;}
+        select.value=String(p);SavegameEditor.addFoodPreset();const recipe=BOTW_FOOD_PRESETS[p],i=initial+(p-batchStart),foodIndex=initialFood+(p-batchStart);
+        check(SavegameEditor._loadItemName(i)===recipe.item,'Preset adds the specified dish');
+        check(JSON.stringify(SavegameEditor._getFoodIngredients(i).map(x=>x.id))===JSON.stringify(recipe.ingredients),'Preset records each ingredient in order');
+        const eff=SavegameEditor.Offsets.COOK_EFFECT0+foodIndex*16,hp=SavegameEditor.Offsets.COOK_HEALTH_TIME+foodIndex*16;
+        check(tempFile.readF32(eff)===recipe.effect && tempFile.readF32(eff+8)===recipe.level,'Preset writes effect and level');
+        check(tempFile.readF32(hp)===recipe.health && tempFile.readF32(hp+8)===recipe.time,'Preset writes recovery and duration');
+        if(wmcIndices.includes(p)||recipe.group==='特殊附魔料理（WMC）')check(tempFile.readF32(SavegameEditor.Offsets.COOK_EFFECT1+foodIndex*16)===SavegameEditor._getFoodPresetPrice(recipe),'WMC recipe preserves its computed selling value');
+    }
+    await load(decode(fresh.data));showTab('food');
+    for(const p of [0,1]){select.value=String(p);SavegameEditor.addFoodPreset();}
+    SavegameEditor.save();const saved=tempFile._u8array.slice();await load(saved);showTab('food');
+    check(SavegameEditor._getFoodIngredients(initial).length===5,'Preset ingredients survive reimport');
+    check(tempFile.readF32(SavegameEditor.Offsets.COOK_HEALTH_TIME+initialFood*16+8)===1800,'Preset duration survives reimport');
+    SavegameEditor.removeItem(initial);check(tempFile.readF32(SavegameEditor.Offsets.COOK_EFFECT0+initialFood*16)===11,'Deleting food compacts effect and recovery records');
+    if(zeldaBase64){await load(decode(zeldaBase64));showTab('food');const index=document.querySelectorAll('.item-number').length;const bananaIndex=BOTW_FOOD_PRESETS.findIndex(recipe=>recipe.ingredients.includes('Item_Fruit_H'));select.value=String(bananaIndex);SavegameEditor.addFoodPreset();check(SavegameEditor._loadItemName(index)==='Item_Cook_B_02' && SavegameEditor._getFoodIngredients(index).length===5,'Preset works with the supplied footprint save');showTab('map');check(document.getElementById('map-track-current').textContent.includes('记录块 03') && document.getElementById('map-track-current').textContent.includes('记录段 6'),'The supplied save shows the current trackblock and segment');}
+    await load(decode(originalBase64));return {checks};
+}
+
+async function mapChecks(fixtures, originalBase64, trackerBase64){
+    let checks=0;const check=(v,m)=>{if(!v)throw new Error(m);checks++};
+    const equal=(a,b,m)=>check(JSON.stringify(a)===JSON.stringify(b),m+': '+JSON.stringify({actual:a,expected:b}));
+    const fixture=fixtures.find(f=>f.name==='game_data_master_sword_150.sav');
+    const bytes=Uint8Array.from(atob(fixture?fixture.data:originalBase64),c=>c.charCodeAt(0));
+    loadSavegameFiles([new File([bytes],'game_data.sav')]);await new Promise(resolve=>setTimeout(resolve,200));
+    const alert=MarcDialogs.alert,messages=[];MarcDialogs.alert=m=>messages.push(m);
+    try{
+        showTab('map');
+        const mapIcon=document.querySelector('#tab-button-map .tab-icon');check(!!mapIcon && getComputedStyle(mapIcon).backgroundImage.includes('map.svg'),'Map entry uses a real icon');
+        const actionButtons=Array.from(document.querySelectorAll('.nav-actions > button')).slice(0,2);
+        equal(actionButtons.map(x=>x.textContent.trim()),['',''],'Toolbar action buttons are icon-only');
+        equal(actionButtons.map(x=>x.getAttribute('data-tooltip')),['关闭','保存'],'Toolbar icons keep hover tooltips');
+        check(actionButtons.every(x=>x.classList.contains('icon-only') && x.getAttribute('aria-label')),'Toolbar icons expose accessible labels');
+        const loadedClothesGroups=Array.from(document.querySelectorAll('#container-clothes .row-items')).map(row=>SavegameEditor._getClothesGroupName(SavegameEditor._loadItemName(Number(row.dataset.itemIndex))));
+        equal(loadedClothesGroups.length,new Set(loadedClothesGroups).size,'Duplicate armor sets are collapsed when a save loads');
+        await Promise.all(Array.from(document.querySelectorAll('#map-tiles img')).map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve})));
+        equal(document.querySelectorAll('#map-tiles img').length,30,'Map loads all local map tiles');
+        check(Array.from(document.querySelectorAll('#map-tiles img')).every(img=>img.naturalWidth===256),'Map tiles decode from file URLs');
+        equal(document.querySelectorAll('#map-markers .tower').length,15,'Map displays all towers');
+        equal(document.querySelectorAll('#map-markers .shrine').length,136,'Map displays all shrines');
+        const pos=document.getElementById('map-surface').getBoundingClientRect();
+        document.getElementById('map-surface').dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,button:0,clientX:pos.left+pos.width/2,clientY:pos.top+pos.height/2,bubbles:true}));
+        document.getElementById('map-surface').dispatchEvent(new PointerEvent('pointerup',{pointerId:1,button:0,clientX:pos.left+pos.width/2,clientY:pos.top+pos.height/2,bubbles:true}));
+        equal(Number(document.getElementById('map-x').value),0,'Map center selects x=0');equal(Number(document.getElementById('map-z').value),0,'Map center selects z=0');
+        const tool=name=>document.querySelector('[data-map-tool="'+name+'"]').click();
+        tool('draw');check(!document.getElementById('map-footprint-actions').hidden && !!(document.getElementById('map-footprint-actions').compareDocumentPosition(document.getElementById('map-workspace'))&Node.DOCUMENT_POSITION_FOLLOWING),'Footprint file and export controls are visible above the map');
+        const blockOffset=SavegameEditor._searchHash(1590235117),recordOffset=SavegameEditor._searchHash(2080151103);
+        const block=blockOffset!==false?tempFile.readU32(blockOffset+4):null,record=recordOffset!==false?tempFile.readU32(recordOffset+4):null;
+        const trackBytes=new Uint8Array(65536),trackView=new DataView(trackBytes.buffer);
+        trackBytes[2]=1;trackView.setUint16(4,2,true);
+        const encodeTrack=(x,z,warp)=>{const xb=x<0?8192-x:x,zb=z<0?4096-z:z;return (((warp?0x12:0x10)<<27)|(xb<<13)|zb)>>>0;};
+        for(let i=0;i<300;i++)trackView.setUint32(80+i*4,encodeTrack(-100+i*2,-200+i),true);
+        trackView.setUint32(64+1216+16,encodeTrack(200,300),true);trackView.setUint32(64+1216+20,encodeTrack(210,310),true);
+        const trackTransfer=new DataTransfer();trackTransfer.items.add(new File([trackBytes],'trackblock'+(block!==null?'_hard'+String(block).padStart(2,'0'):'00')+'.sav'));
+        const trackInput=document.getElementById('map-track-file');trackInput.files=trackTransfer.files;trackInput.dispatchEvent(new Event('change'));
+        await new Promise(resolve=>setTimeout(resolve,100));
+        if(block!==null&&record!==null&&record<48)equal(Number(document.getElementById('map-track-segment').value),record+1,'Matching trackblock selects the current save segment');
+        check(document.getElementById('map-track-current').textContent.includes('记录块'),'Current trackblock is shown');
+        check(document.getElementById('map-track-preview').textContent.includes('已加载 2 段') && document.getElementById('map-track-preview').textContent.includes('302 点'),'Track preview reports the loaded segments and points: '+document.getElementById('map-track-preview').textContent);
+        document.getElementById('map-track-segment').value='1';document.getElementById('map-track-segment').dispatchEvent(new Event('input'));
+        const firstTrack=document.getElementById('map-track-line').getAttribute('d');
+        check(firstTrack.includes('M') && firstTrack.includes('L') && document.getElementById('map-track-other').getAttribute('d').includes('M'),'Selecting a recorded segment draws its path and dims the others');
+        document.getElementById('map-track-segment').value='2';document.getElementById('map-track-segment').dispatchEvent(new Event('input'));
+        const secondTrack=document.getElementById('map-track-line').getAttribute('d');
+        check(secondTrack.includes('M') && secondTrack!==firstTrack,'Changing the segment redraws the highlighted track');
+        if(block!==null&&record!==null&&record<48){
+            const suffixTransfer=new DataTransfer();suffixTransfer.items.add(new File([trackBytes],'trackblock'+String(block).padStart(2,'0')+'-edited.sav'));
+            trackInput.files=suffixTransfer.files;trackInput.dispatchEvent(new Event('change'));
+            await new Promise(resolve=>setTimeout(resolve,100));
+            equal(Number(document.getElementById('map-track-segment').value),record+1,'Edited copies still auto-select the saved segment');
+        }
+        const clearSource=new Uint8Array(65536),clearView=new DataView(clearSource.buffer);
+        clearSource[0]=4;clearSource[1]=36;clearSource[2]=1;clearView.setUint16(4,2,true);clearView.setUint32(8,17,true);
+        clearView.setUint32(64,111,true);clearView.setUint32(68,222,true);clearView.setUint32(64+1216,333,true);clearView.setUint32(64+1216+4,444,true);
+        clearView.setUint32(80,encodeTrack(-100,-200),true);clearView.setUint32(84,encodeTrack(-90,-190),true);
+        clearView.setUint32(64+1216+16,encodeTrack(200,300),true);clearView.setUint32(64+1216+20,encodeTrack(210,310),true);
+        const clearedSegment=new Uint8Array(BOTWMap.clearTrackSegment(clearSource.buffer,0));
+        check(clearedSegment[0]===4 && clearedSegment[1]===36 && clearedSegment[2]===1 && new DataView(clearedSegment.buffer).getUint16(4,true)===2,'Clearing a non-last segment keeps the file header');
+        check(clearedSegment.slice(80,96).every(v=>v===0) && clearedSegment[64+1216+16]!==0,'Clearing a segment zeroes only its points');
+        check(new DataView(clearedSegment.buffer).getUint32(64,true)===111 && new DataView(clearedSegment.buffer).getUint32(64+1216,true)===333,'Clearing a segment keeps segment timestamps');
+        const clearedLast=new Uint8Array(BOTWMap.clearTrackSegment(clearSource.buffer,1));
+        check(new DataView(clearedLast.buffer).getUint16(4,true)===0 && clearedLast[2]===1 && clearedLast[80]===clearSource[80] && clearedLast[80]!==0,'Clearing the last segment resets its count and keeps earlier segments');
+        const clearedAllTrack=new Uint8Array(BOTWMap.clearTrackAll(clearSource.buffer));
+        check(clearedAllTrack[2]===0 && new DataView(clearedAllTrack.buffer).getUint16(4,true)===0 && clearedAllTrack[80]===0 && clearedAllTrack[64+1216+16]===0,'Clearing all tracks resets the header and every segment');
+        check(clearedAllTrack[0]===4 && clearedAllTrack[1]===36 && new DataView(clearedAllTrack.buffer).getUint32(8,true)===17,'Clearing all tracks keeps the file and track ids');
+        check(new DataView(clearedAllTrack.buffer).getUint32(64,true)===111 && new DataView(clearedAllTrack.buffer).getUint32(64+1216,true)===333,'Clearing all tracks keeps segment timestamps');
+        const clearedTransfer=new DataTransfer();clearedTransfer.items.add(new File([clearedAllTrack],'trackblock04-cleared.sav'));
+        trackInput.files=clearedTransfer.files;trackInput.dispatchEvent(new Event('change'));
+        await new Promise(resolve=>setTimeout(resolve,100));
+        check(document.getElementById('map-track-preview').textContent.includes('已加载 0 段') && document.getElementById('map-track-preview').textContent.includes('Track ID 36'),'A cleared track file loads with no segments: '+document.getElementById('map-track-preview').textContent);
+        check(document.getElementById('map-track-line').getAttribute('d')==='' && document.getElementById('map-track-other').getAttribute('d')==='','Cleared tracks draw nothing');
+        const emptyTracks=new DataTransfer();trackInput.files=emptyTracks.files;trackInput.dispatchEvent(new Event('change'));
+        check(document.getElementById('map-track-line').getAttribute('d')==='' && document.getElementById('map-track-other').getAttribute('d')==='' && document.getElementById('map-track-preview').textContent==='','Clearing the chosen file clears the track preview');
+        tool('select');
+        const clickWorld=(x,z)=>{const surface=document.getElementById('map-surface'),r=surface.getBoundingClientRect(),clientX=r.left+(x+6000)/12000*r.width,clientY=r.top+(z+5000)/10000*r.height;surface.dispatchEvent(new PointerEvent('pointerdown',{pointerId:7,button:0,clientX,clientY,bubbles:true}));surface.dispatchEvent(new PointerEvent('pointerup',{pointerId:7,button:0,clientX,clientY,bubbles:true}));};
+        const priorPlayer=[getValue('pos-x'),getValue('pos-y'),getValue('pos-z')];tool('player');
+        equal(document.querySelector('[data-map-tool=player]').getAttribute('aria-pressed'),'true','Selected tool is visibly active');
+        equal(document.getElementById('map-current-tool').textContent,'林克位置','Status bar identifies the active tool');
+        const mapRect=document.getElementById('map-surface').getBoundingClientRect();document.getElementById('map-surface').dispatchEvent(new PointerEvent('pointermove',{clientX:mapRect.left+mapRect.width/2,clientY:mapRect.top+mapRect.height/2,bubbles:true}));
+        check(document.getElementById('map-pointer-position').textContent.includes('X 0') && document.getElementById('map-pointer-position').textContent.includes('Z 0'),'Status bar tracks pointer coordinates');
+        check(!document.getElementById('map-height-option').hidden && document.getElementById('map-footprint-actions').hidden,'Only the current tool options are shown');
+        equal([getValue('pos-x'),getValue('pos-y'),getValue('pos-z')],priorPlayer,'Selecting the Link tool does not move Link before clicking');
+        check(document.getElementById('map-auto-height').checked,'Automatic terrain height is enabled by default');
+        clickWorld(-4022,-3712);check(getValue('pos-y')>=280 && getValue('pos-y')<=320,'Automatic height is consistent with the terrain at a known shrine');
+        document.getElementById('map-auto-height').checked=false;document.getElementById('map-auto-height').dispatchEvent(new Event('change'));
+        document.getElementById('map-y').value='250';const priorMessages=messages.length;clickWorld(1234,-1234);
+        equal([getValue('pos-x'),getValue('pos-y'),getValue('pos-z')],[1234,250,-1234],'Clicking the map with Link tool sets the position');
+        equal(messages.length,priorMessages,'Successful map placement does not interrupt with a dialog');
+        check(!document.getElementById('map-player-marker').hidden,'Link position appears on the map');
+        equal(getValue('pos-maptype'),'MainField','Map position sets overworld');
+        let emptyPosition=null,coordIndex=0;iterateMapPinLocations((value,offset)=>{if(coordIndex++%3===0 && value===-100000 && emptyPosition===null)emptyPosition=offset;return true});
+        const count=mapPinCount;tool('pin');check(!document.getElementById('map-pin-options').hidden && document.getElementById('map-height-option').hidden,'Marker tool exposes its type selector');
+        if(emptyPosition!==null){tempFile.writeF32(emptyPosition,123);clickWorld(1234,-1234);equal(mapPinCount,count,'Mismatched map arrays do not add a marker');tempFile.writeF32(emptyPosition,-100000);}
+        document.getElementById('map-pin-type').value='33';clickWorld(1234,-1234);equal(mapPinCount,count+1,'Clicking the map with the marker tool adds the selected icon');
+        let medallionPinCount=0;iterateMapPins(value=>{if(value===42)medallionPinCount++;return true});
+        equal(document.querySelectorAll('#map-markers .custom').length,mapPinCount-medallionPinCount,'Other map markers remain visible without duplicating the medallion');
+        if(fixture){tool('warp');document.getElementById('map-y').value='250';clickWorld(1234,-1234);const offset=SavegameEditor._searchHash(0x51f28649);equal([0,1,2].map(i=>tempFile.readF32(offset+4+i*8)),[1234,250,-1234],'Clicking the map with the travel medallion tool sets its position');}
+
+        const fresh=fixtures.find(f=>f.name==='game_data_simple_no_extra_bag_cell.sav');
+        if(fresh){
+            loadSavegameFiles([new File([Uint8Array.from(atob(fresh.data),c=>c.charCodeAt(0))],'game_data.sav')]);await new Promise(resolve=>setTimeout(resolve,200));
+            const owned=SavegameEditor._searchHash(0xb203afcd),warp=SavegameEditor._searchHash(0x51f28649);
+            for(let i=SavegameEditor.Constants.MAX_ITEMS-1;i>=0;i--)if(SavegameEditor._loadItemName(i)==='Obj_WarpDLC')SavegameEditor.removeItem(i);
+            tempFile.writeU32(owned+4,0);const before=[0,1,2].map(i=>tempFile.readU32(warp+4+i*8));
+            check(owned!==false && tempFile.readU32(owned+4)===0,'New save lacks the travel medallion flag');
+            showTab('map');tool('warp');document.getElementById('map-y').value='202';
+            check(!Array.from({length:SavegameEditor.Constants.MAX_ITEMS},(_,i)=>SavegameEditor._loadItemName(i)).includes('Obj_WarpDLC'),'New fixture contains no medallion');
+            clickWorld(101,303);equal([0,1,2].map(i=>tempFile.readU32(warp+4+i*8)),before,'Without the item, placement does not change coordinates');
+            showTab('other');SavegameEditor.addItem();
+            check(!!SavegameEditor.selectItem.querySelector('option[value="Obj_WarpDLC"]'),'Travel medallion is available in the important items selector');
+            SavegameEditor.selectItem.value='Obj_WarpDLC';SavegameEditor._finishEditingItem();
+            check(Array.from({length:SavegameEditor.Constants.MAX_ITEMS},(_,i)=>SavegameEditor._loadItemName(i)).includes('Obj_WarpDLC'),'The medallion was added through the item UI');
+            equal(tempFile.readU32(owned+4),0,'Adding the item leaves the acquisition flag unchanged before placement');
+            showTab('map');tool('warp');document.getElementById('map-y').value='202';clickWorld(101,303);
+            equal(tempFile.readU32(owned+4),1,'Placing an owned medallion synchronizes its acquisition flag');
+            equal([0,1,2].map(i=>tempFile.readF32(warp+4+i*8)),[101,202,303],'Newly added medallion receives the requested coordinates');
+            SavegameEditor.save();const edited=tempFile._u8array.slice();loadSavegameFiles([new File([edited],'game_data.sav')]);await new Promise(resolve=>setTimeout(resolve,200));
+            equal(tempFile.readU32(SavegameEditor._searchHash(0xb203afcd)+4),1,'Medallion flag survives save and reload');
+            equal([0,1,2].map(i=>tempFile.readF32(SavegameEditor._searchHash(0x51f28649)+4+i*8)),[101,202,303],'Medallion position survives save and reload');
+            showTab('map');check(!document.getElementById('map-warp-marker').hidden && document.getElementById('map-warp-icon').src.includes('Other.png'),'Map uses the travel medallion item icon');
+            addMapPin(42,[101,202,303]);loadMapPins();const otherPinCount=mapPinCount-1;
+            tool('warp');document.getElementById('map-y').value='202';clickWorld(111,313);
+            let warpPinIndex=-1,warpTypesIndex=0,warpPinValues=[];iterateMapPins(v=>{if(v===42)warpPinIndex=warpTypesIndex;warpTypesIndex++;return true});iterateMapPinLocations(v=>{warpPinValues.push(v);return true});
+            equal(warpPinValues.slice(warpPinIndex*3,warpPinIndex*3+3),[111,202,313],'Moving the medallion updates its existing game map pin');
+            showTab('other');let medallionIndex=Array.from({length:SavegameEditor.Constants.MAX_ITEMS},(_,i)=>SavegameEditor._loadItemName(i)).indexOf('Obj_WarpDLC');
+            SavegameEditor.removeItem(medallionIndex);
+            equal(tempFile.readU32(owned+4),0,'Removing medallion clears its acquisition flag');
+            equal([0,1,2].map(i=>tempFile.readF32(warp+4+i*8)),[0,0,0],'Removing medallion clears its position');
+            let remainingSpecial=0;iterateMapPins(v=>{if(v===42)remainingSpecial++;return true});equal(remainingSpecial,0,'Removing medallion removes its special map pin');equal(mapPinCount,otherPinCount,'Other map pins are preserved');
+            showTab('map');check(document.getElementById('map-warp-marker').hidden,'Medallion marker disappears after deletion');
+            SavegameEditor.save();const removed=tempFile._u8array.slice();loadSavegameFiles([new File([removed],'game_data.sav')]);await new Promise(resolve=>setTimeout(resolve,200));
+            check(!Array.from({length:SavegameEditor.Constants.MAX_ITEMS},(_,i)=>SavegameEditor._loadItemName(i)).includes('Obj_WarpDLC') && tempFile.readU32(owned+4)===0,'Deletion survives save and reload');
+            loadSavegameFiles([new File([bytes],'game_data.sav')]);await new Promise(resolve=>setTimeout(resolve,200));
+        }
+
+        showTab('horses');
+        const horsesBefore=SavegameEditor._getHorseCount();
+        if(horsesBefore<5){
+            SavegameEditor.addHorse();
+            equal(SavegameEditor._getHorseCount(),horsesBefore+1,'Adding a horse increases the registered horse count');
+            check(!document.getElementById('row-horse'+horsesBefore).style.visibility || document.getElementById('row-horse'+horsesBefore).style.visibility==='visible','A newly added horse row becomes visible');
+            check(!document.getElementById('horse-map-'+horsesBefore).hidden,'A registered horse exposes its map locator');
+        }
+        check(SavegameEditor._getHorseCount()>0,'Fixture provides at least one horse');
+        const horseIndex=SavegameEditor._getActiveHorseIndex();
+        check(horseIndex>=0,'An active horse is selected automatically');
+        SavegameEditor.editHorseOnMap(horseIndex);
+        equal(currentTab,'map','Horse locator opens the map');
+        equal(document.querySelector('[data-map-tool=horse]').getAttribute('aria-pressed'),'true','Horse locator activates the horse tool');
+        document.getElementById('map-auto-height').checked=false;
+        document.getElementById('map-y').value='222';
+        clickWorld(4321,-4321);
+        equal(SavegameEditor._getHorsePosition(),[4321,222,-4321],'Clicking the map moves the active horse');
+        check(!document.getElementById('map-horse-marker').hidden,'The horse marker is shown on the map');
+        SavegameEditor.save();
+        const horseSaved=tempFile._u8array.slice();
+        loadSavegameFiles([new File([horseSaved],'game_data.sav')]);await new Promise(resolve=>setTimeout(resolve,200));
+        equal(SavegameEditor._getHorsePosition(),[4321,222,-4321],'Horse position survives save and reload');
+        showTab('map');check(!document.getElementById('map-horse-marker').hidden,'Horse marker is restored after reload');
+        document.getElementById('map-show-horses').checked=false;document.getElementById('map-show-horses').dispatchEvent(new Event('change'));
+        check(document.getElementById('map-horse-marker').hidden,'Horse marker can be hidden');
+        document.getElementById('map-show-horses').checked=true;document.getElementById('map-show-horses').dispatchEvent(new Event('change'));
+
+        setValue('pos-x',1234);setValue('pos-y',250);setValue('pos-z',-1234);setValue('pos-maptype','MainField');setValue('pos-map',guessMainFieldGridInternal(1234,-1234));
+        showTab('map');
+        const shrineOpen=SavegameEditor._searchHash(BOTW_Data.SHRINE_OPEN[0]),shrineVisit=SavegameEditor._searchHash(BOTW_Data.LOCATION_GROUPS.shrines[0]);
+        tempFile.writeU32(shrineOpen+4,0);tempFile.writeU32(shrineVisit+4,0);
+        tool('activate');const marker=document.querySelector('#map-markers .shrine');marker.click();
+        equal([tempFile.readU32(shrineOpen+4),tempFile.readU32(shrineVisit+4)],[1,1],'Opening one shrine updates its own activation and map records');
+        const markerBox=document.querySelector('#map-markers .shrine').getBoundingClientRect();check(markerBox.width<30 && markerBox.height<30,'Map markers remain compact');
+        SavegameEditor.save();const saved=tempFile._u8array.slice();loadSavegameFiles([new File([saved],'game_data.sav')]);await new Promise(resolve=>setTimeout(resolve,200));
+        equal([getValue('pos-x'),getValue('pos-y'),getValue('pos-z')],[1234,250,-1234],'Map position survives save and reimport');
+        const originalSaveAs=window.saveAs;let downloadedName='';window.saveAs=(blob,name)=>downloadedName=name;
+        try{await BOTWMap.saveTrackFile(new Uint8Array([1,2]).buffer,'trackblock00.sav');}finally{window.saveAs=originalSaveAs;}
+        equal(downloadedName,'trackblock00-edited.sav','Web export uses a separate filename');
+        if(trackerBase64){
+            const original=Uint8Array.from(atob(trackerBase64),c=>c.charCodeAt(0)),result=new Uint8Array(BOTWMap.patchTrack(original.buffer,0,[{x:-100,z:-200},{x:200,z:300}]));
+            equal(result.length,original.length,'Footprint export preserves the trackblock size');
+            let unrelated=0;for(let i=0;i<original.length;i++)if((i<80||i>=1280)&&original[i]!==result[i])unrelated++;
+            equal(unrelated,0,'Footprint export preserves header, time and other segments');
+            const v=new DataView(result.buffer),first=v.getUint32(80,true),last=v.getUint32(80+299*4,true);
+            const decode=w=>{let z=w&8191,x=(w>>>13)&16383;if(x>8192)x=8192-x;if(z>4096)z=4096-z;return [x,z]};
+            equal(decode(first),[-100,-200],'First painted footprint encodes coordinates');equal(decode(last),[200,300],'Last painted footprint encodes coordinates');
+            const multi=new DataView(BOTWMap.patchTrack(original.buffer,0,[[{x:1,z:2},{x:10,z:20}],[{x:30,z:40},{x:50,z:60}]]));
+            let breaks=0;for(let i=0;i<300;i++)if((multi.getUint32(80+i*4,true)>>>27)===0x12)breaks++;
+            equal(breaks,1,'Separate painted strokes are separated by a warp event');
+
+        }
+        showTab('map');return {checks,realTracker:!!trackerBase64};
+    }finally{MarcDialogs.alert=alert}
+}
+
+async function footprintChecks(probeBase64, originalBase64){
+    let checks=0;
+    const check=(value,message)=>{if(!value)throw new Error(message);checks++};
+    const decode=base64=>Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+    async function load(bytes){
+        loadSavegameFiles([new File([bytes],'game_data.sav')]);
+        await new Promise(resolve=>setTimeout(resolve,200));
+    }
+    const bytes=decode(probeBase64 || originalBase64);
+    await load(bytes);
+    const offset=SavegameEditor.Offsets.FIRST_TOUCHDOWN;
+    if(typeof offset!=='number')return {checks,skipped:'FirstTouchdown missing'};
+    const field=document.getElementById('checkbox-footprint-mode');
+    check(!field.disabled && field.checked===!!tempFile.readU32(offset),'Footprint checkbox reads the save state');
+    SavegameEditor.save();const before=tempFile._u8array.slice();const wasChecked=field.checked;
+    field.checked=!wasChecked;SavegameEditor.save();
+    check(tempFile.readU32(offset)===(wasChecked?0:1),'Footprint state writes FirstTouchdown');
+    const after=tempFile._u8array.slice();
+    check(after.every((v,i)=>i>=offset && i<offset+4 || v===before[i]),'Footprint toggle leaves unrelated bytes unchanged');
+    await load(after);
+    check(document.getElementById('checkbox-footprint-mode').checked===!wasChecked,'Footprint state survives reload');
+    const missing=after.slice();new DataView(missing.buffer).setUint32(offset-4,0,true);
+    await load(missing);
+    check(document.getElementById('checkbox-footprint-mode').disabled && document.getElementById('row-footprint-mode').style.display==='none','Missing flag is unavailable and clears stale state');
+    SavegameEditor.save();
+    check(new DataView(tempFile._u8array.buffer).getUint32(offset-4,true)===0,'Saving does not recreate a missing flag');
+    await load(decode(originalBase64));
+    return {checks,usedProbe:!!probeBase64};
 }
 
 async function expansionChecks(fixtures, originalBase64){
@@ -1343,5 +1685,5 @@ main().catch(error => {console.error(error);process.exitCode=1;}).finally(async 
     const stopped = chrome.exitCode!==null || chrome.signalCode!==null ? Promise.resolve() : new Promise(resolve => chrome.once('exit',resolve));
     chrome.kill();
     await stopped;
-    rmSync(profile,{recursive:true,force:true});
+    rmSync(profile,{recursive:true,force:true,maxRetries:10,retryDelay:100});
 });

@@ -6,6 +6,101 @@
 	除了提示框汉化以外，我还做了不通信息的颜色区分，现在可以用 msgnb 来修改数字颜色为蓝色，msgnm 修改文字颜色为橙色。
 */
 var currentEditingItem=null;
+/* Cooking presets. Four effect ingredients plus a dragon horn produce the
+   effect's maximum level for 30 minutes; a dish restores 4× the ingredient's
+   quarter-hearts, and the horn itself restores 3. */
+var BOTW_FOOD_PRESETS=(function(){
+	var presets=[],HORN='Item_Enemy_52',labels={4:'耐热',5:'耐寒',6:'防电',10:'攻击力',11:'防御力',12:'静音',13:'移动速度',16:'防火'},numerals=['','一','二','三'];
+	function add(group,item,effect,level,id,name,health){
+		presets.push({group:group,name:labels[effect]+numerals[level]+'级 · 30 分钟 · '+name+'×4 + 龙角',item:item,ingredients:[id,id,id,id,HORN],effect:effect,level:level,health:health*4+3,time:1800});
+	}
+	function addEffect(group,item,effect,level,list){
+		for(var i=0;i<list.length;i++)add(group,item,effect,level,list[i][0],list[i][1],list[i][2]);
+	}
+	function repeat(id,count){var result=[];for(var i=0;i<count;i++)result.push(id);return result;}
+	function special(group,name,item,ingredients,effect,level,health,time,note){
+		presets.push({group:group,name:name,item:item,ingredients:ingredients,effect:effect,level:level,health:health,time:time,note:note});
+	}
+
+	addEffect('炒野菜（植物）','Item_Cook_B_01',10,3,[['Item_PlantGet_G','大剑草',8]]);
+	addEffect('炒野菜（植物）','Item_Cook_B_01',11,3,[['Item_PlantGet_H','铠甲草',8]]);
+	addEffect('炒野菜（植物）','Item_Cook_B_01',13,3,[['Item_PlantGet_O','速速紫罗兰',6],['Item_PlantGet_M','速速胡萝卜',10]]);
+	addEffect('炒野菜（植物）','Item_Cook_B_01',12,3,[['Item_PlantGet_J','静谧公主',11]]);
+	addEffect('炒野菜（植物）','Item_Cook_B_01',5,2,[['Item_PlantGet_E','冰冷香草',6]]);
+	addEffect('炒野菜（植物）','Item_Cook_B_01',4,2,[['Item_PlantGet_F','暖暖香草',6]]);
+	addEffect('炒野菜（植物）','Item_Cook_B_01',6,3,[['Item_PlantGet_L','酥麻香草',6]]);
+
+	addEffect('烤蘑菇串（蘑菇）','Item_Cook_A_01',10,3,[['Item_MushroomGet_L','大剑蘑菇',8]]);
+	addEffect('烤蘑菇串（蘑菇）','Item_Cook_A_01',11,3,[['Item_MushroomGet_M','铠甲蘑菇',8]]);
+	addEffect('烤蘑菇串（蘑菇）','Item_Cook_A_01',13,3,[['Item_MushroomGet_D','速速蘑菇',8]]);
+	addEffect('烤蘑菇串（蘑菇）','Item_Cook_A_01',5,2,[['Item_MushroomGet_B','冰冷蘑菇',10]]);
+	addEffect('烤蘑菇串（蘑菇）','Item_Cook_A_01',4,2,[['Item_MushroomGet_C','暖暖蘑菇',7]]);
+	addEffect('烤蘑菇串（蘑菇）','Item_Cook_A_01',6,3,[['Item_MushroomGet_H','酥麻蘑菇',10]]);
+
+	addEffect('炖水果（水果）','Item_Cook_B_02',10,3,[['Item_Fruit_H','大剑香蕉',10]]);
+	addEffect('炖水果（水果）','Item_Cook_B_02',11,3,[['Item_Fruit_J','铠甲南瓜',12]]);
+	addEffect('炖水果（水果）','Item_Cook_B_02',13,3,[['Item_Fruit_E','速速莲蓬',8]]);
+	addEffect('炖水果（水果）','Item_Cook_B_02',5,2,[['Item_Fruit_F','冰冷蜜瓜',10]]);
+	addEffect('炖水果（水果）','Item_Cook_B_02',4,2,[['Item_Fruit_I','暖暖草果',4]]);
+	addEffect('炖水果（水果）','Item_Cook_B_02',6,3,[['Item_Fruit_C','酥麻水果',8]]);
+
+	addEffect('烤魚（鱼类）','Item_Cook_B_05',10,3,[['Item_FishGet_E','大剑鲤鱼',14],['Item_FishGet_F','大剑鲷鱼',14]]);
+	addEffect('烤魚（鱼类）','Item_Cook_B_05',11,3,[['Item_FishGet_G','铠甲鲷鱼',14],['Item_FishGet_H','铠甲鲤鱼',14]]);
+	addEffect('烤魚（鱼类）','Item_Cook_B_05',12,3,[['Item_FishGet_M','潜行田螺',4],['Item_FishGet_X','潜行鳟鱼',8]]);
+	addEffect('烤魚（鱼类）','Item_Cook_B_05',5,2,[['Item_FishGet_C','冰冷鳟鱼',10]]);
+	addEffect('烤魚（鱼类）','Item_Cook_B_05',4,2,[['Item_FishGet_J','暖暖鳟鱼',10]]);
+	addEffect('烤魚（鱼类）','Item_Cook_B_05',6,3,[['Item_FishGet_D','酥麻鳟鱼',10]]);
+
+	addEffect('药剂（昆虫）','Item_Cook_C_17',10,3,[['Item_InsectGet_K','大剑螃蟹',6],['Item_InsectGet_G','大剑独角仙',8]]);
+	addEffect('药剂（昆虫）','Item_Cook_C_17',11,3,[['Item_InsectGet_O','铠甲螃蟹',6],['Item_InsectGet_P','铠甲独角仙',8]]);
+	addEffect('药剂（昆虫）','Item_Cook_C_17',13,3,[['Item_InsectGet_A','速速蛙',4],['Item_InsectGet_S','速速蜥蜴',4]]);
+	addEffect('药剂（昆虫）','Item_Cook_C_17',12,3,[['Item_InsectGet_E','静静萤火虫',4]]);
+	addEffect('药剂（昆虫）','Item_Cook_C_17',5,2,[['Item_InsectGet_N','冰冷凤蝶',4]]);
+	addEffect('药剂（昆虫）','Item_Cook_C_17',4,2,[['Item_InsectGet_Q','暖暖凤蝶',4],['Item_InsectGet_T','暖暖蜻蜓',4]]);
+	addEffect('药剂（昆虫）','Item_Cook_C_17',6,3,[['Item_InsectGet_I','酥麻蜻蜓',4],['Item_InsectGet_R','酥麻凤蝶',4]]);
+	addEffect('药剂（昆虫）','Item_Cook_C_17',16,2,[['Item_InsectGet_AB','耐火凤蝶',4],['Item_InsectGet_X','耐火蜥蜴',4]]);
+
+	special('生命料理','生命大萝卜×5 · 额外 25 心','Item_Cook_B_01',repeat('Item_PlantGet_C',5),2,100,100,0);
+	special('生命料理','生命小萝卜×5 · 额外 15 心','Item_Cook_B_01',repeat('Item_PlantGet_B',5),2,60,60,0);
+	special('生命料理','生命松露×5 · 额外 12.5 心','Item_Cook_A_01',repeat('Item_MushroomGet_F',5),2,50,50,0);
+	special('生命料理','大个生命松露×5 · 额外 20 心','Item_Cook_A_01',repeat('Item_MushroomGet_N',5),2,80,80,0);
+	special('生命料理','生命榴莲×5 · 额外 20 心','Item_Cook_B_02',repeat('Item_Fruit_D',5),2,80,80,0);
+	special('生命料理','生命鲈鱼×5 · 额外 10 心','Item_Cook_B_05',repeat('Item_FishGet_B',5),2,40,40,0);
+	special('生命料理','生命海螺×5 · 额外 10 心','Item_Cook_B_05',repeat('Item_FishGet_K',5),2,40,40,0);
+	special('生命料理','生命三文鱼×5 · 额外 15 心','Item_Cook_B_05',repeat('Item_FishGet_I',5),2,60,60,0);
+	special('生命料理','生命蜥蜴×5 · 额外 10 心','Item_Cook_C_17',repeat('Item_InsectGet_M',5),2,40,40,0);
+
+	special('毅力料理','毅力胡萝卜×5 · 额外两圈','Item_Cook_B_01',repeat('Item_PlantGet_Q',5),15,10,80,0);
+	special('毅力料理','毅力蘑菇×5 · 额外两圈','Item_Cook_A_01',repeat('Item_MushroomGet_O',5),15,10,60,0);
+	special('毅力料理','毅力蛙×5 · 额外两圈','Item_Cook_C_17',repeat('Item_InsectGet_B',5),15,10,40,0);
+
+	special('精力料理','精力鲈鱼×5 · 额外三圈','Item_Cook_B_05',repeat('Item_FishGet_L',5),14,3000,40,0);
+	special('精力料理','精力蘑菇×5 · 额外一圈','Item_Cook_A_01',repeat('Item_MushroomGet_A',5),14,1000,40,0);
+
+	special('附魔素材（WMC）','十连聚光 +81','Item_Cook_A_02',['Item_MushroomGet_F','Item_PlantGet_J','Item_Enemy_48','Item_Enemy_52','Item_Enemy_56'],-1,0,81,0);
+	special('附魔素材（WMC）','十连散射 +105','Item_Cook_B_02',['Item_Fruit_G','Item_Enemy_48','Item_Enemy_52','Item_Enemy_56','Item_InsectGet_F'],-1,0,105,0);
+
+	/* Complete WMC dishes; the stored recovery value is the modifier value the
+	   glitch transfers.  The speed elixir keeps its natural speed/time fields and
+	   a zero value, which yields a frictionless shield. */
+	special('特殊附魔料理（WMC）','超强光弓 · 十连狙击 +120','Item_Cook_B_01',['Item_PlantGet_A','Item_InsectGet_F','Item_InsectGet_F','Item_Enemy_52','Item_Roast_41'],-1,0,120,0,'附魔数值 +120 · 十连狙击');
+	special('特殊附魔料理（WMC）','超强光弓 · 十连散射 +120','Item_Cook_A_13',['BeeHome','Item_FishGet_I','Item_FishGet_I','Item_Enemy_48','Item_Roast_41'],-1,0,120,0,'附魔数值 +120 · 十连散射');
+	special('特殊附魔料理（WMC）','盾攻防 +120 · 烤肉串','Item_Cook_B_06',['Item_Meat_11','Item_Meat_11','Item_Meat_11','Item_Meat_11','Item_InsectGet_F'],-1,0,120,0,'附魔数值 +120 · 盾攻防提升');
+	special('特殊附魔料理（WMC）','无摩擦盾牌 · 速速药','Item_Cook_C_17',['Item_InsectGet_S','Item_Enemy_24','Item_Enemy_33','Item_Enemy_34','Item_Enemy_34'],13,1,0,660,'附魔数值 0 · 盾牌无摩擦');
+
+	return presets;
+})();
+
+/* Ingredient selling prices, used to preview and write a dish's value. */
+var BOTW_INGREDIENT_PRICES={
+	Item_PlantGet_G:5,Item_PlantGet_H:5,Item_PlantGet_O:10,Item_PlantGet_M:10,Item_PlantGet_J:10,Item_PlantGet_E:5,Item_PlantGet_F:5,Item_PlantGet_L:5,Item_PlantGet_C:15,Item_PlantGet_B:8,Item_PlantGet_Q:30,
+	Item_MushroomGet_L:5,Item_MushroomGet_M:5,Item_MushroomGet_D:5,Item_MushroomGet_B:4,Item_MushroomGet_C:4,Item_MushroomGet_H:4,Item_MushroomGet_F:6,Item_MushroomGet_N:8,Item_MushroomGet_O:6,Item_MushroomGet_A:5,
+	Item_Fruit_H:5,Item_Fruit_J:8,Item_Fruit_E:5,Item_Fruit_F:4,Item_Fruit_I:4,Item_Fruit_C:4,Item_Fruit_D:8,Item_Fruit_G:4,
+	Item_FishGet_E:10,Item_FishGet_F:10,Item_FishGet_G:10,Item_FishGet_H:10,Item_FishGet_M:5,Item_FishGet_X:6,Item_FishGet_C:6,Item_FishGet_J:6,Item_FishGet_D:6,Item_FishGet_B:5,Item_FishGet_K:5,Item_FishGet_I:8,Item_FishGet_L:18,Item_FishGet_A:3,
+	Item_InsectGet_K:3,Item_InsectGet_G:3,Item_InsectGet_O:3,Item_InsectGet_P:3,Item_InsectGet_A:2,Item_InsectGet_S:2,Item_InsectGet_E:2,Item_InsectGet_N:2,Item_InsectGet_Q:2,Item_InsectGet_T:2,Item_InsectGet_I:2,Item_InsectGet_R:2,Item_InsectGet_AB:2,Item_InsectGet_X:2,Item_InsectGet_B:2,Item_InsectGet_M:2,Item_InsectGet_F:8,
+	BeeHome:5,Item_Enemy_00:3,Item_Enemy_24:3,Item_Enemy_33:3,Item_Enemy_34:5,Item_Enemy_48:1,Item_Enemy_52:1,Item_Enemy_56:1,
+	Item_PlantGet_A:3,Item_Roast_41:10,Item_Meat_11:10
+};
 
 SavegameEditor={
 	Name:'The legend of Zelda: Breath of the wild',
@@ -46,6 +141,7 @@ SavegameEditor={
 		0x2906f327, 'MAX_HEARTS',
 		0x2a41a91d, 'TRIAL_SENIOR',
 		0x2fc0d2ab, 'POUCH_SHIELDS',
+		0x330948f3, 'FIRST_TOUCHDOWN', /* FirstTouchdown */
 		0x333aa6e5, 'HORSE_SADDLES',
 		0x391c82a9, 'TRIAL_ACTIVATED',
 		0x3adff047, 'MAX_STAMINA',
@@ -89,6 +185,7 @@ SavegameEditor={
 		0xce7afed3, 'MONS',
 		0xd6b483cc, 'TRIAL_FINISH',
 		0xd913b769, 'MAPTYPE',
+		0xda60b8cd, 'COOK_HEALTH_TIME', /* StaminaRecover: health and duration */
 		0xe1a0ca54, 'HORSE_BONDS', /* max=0x3f80 */
 		0xe7ce4453, 'POUCH_BOWS',
 		0xea9def3f, 'MapApp_MapIconPos',
@@ -206,6 +303,28 @@ SavegameEditor={
 		if(typeof offset === 'number')
 			return tempFile.readU32(offset+4);
 		return false;
+	},
+	_hashOffsetMap:function(){
+		var map={};
+		for(var i=0x0c; i+8<=tempFile.fileSize; i+=8){
+			var hash=tempFile.readU32(i);
+			if(typeof map[hash]!=='number')map[hash]=i+4;
+		}
+		return map;
+	},
+	_writeHashNames:function(names,value){
+		var offsets=this._hashOffsetMap();
+		var present=0,missing=0,changed=0;
+		for(var i=0;i<names.length;i++){
+			var offset=offsets[BOTW_QUESTS.hash(names[i])];
+			if(typeof offset!=='number'){missing++;continue;}
+			present++;
+			if(tempFile.readU32(offset)!==value){
+				tempFile.writeU32(offset,value);
+				changed++;
+			}
+		}
+		return {present:present,missing:missing,changed:changed};
 	},
 	_writeValueAtHash:function(hash,val){
 		var offset=this._searchHash(hash);
@@ -514,6 +633,7 @@ SavegameEditor={
 	},
 	_getCookingArrays:function(){
 		return [
+			{offset:this.Offsets.COOK_HEALTH_TIME, records:2, empty:[0,0]},
 			{offset:this.Offsets.COOK_EFFECT0, records:2, empty:[0xbf800000,0]},
 			{offset:this.Offsets.COOK_EFFECT1, records:2, empty:[0,0]},
 			{offset:this.Offsets.COOK_MATERIAL0, records:16},
@@ -522,6 +642,50 @@ SavegameEditor={
 			{offset:this.Offsets.COOK_MATERIAL3, records:16},
 			{offset:this.Offsets.COOK_MATERIAL4, records:16}
 		];
+	},
+	addFoodPreset:function(){
+		this._finishEditingItem();
+		var select=document.getElementById('select-food-preset'),preset=BOTW_FOOD_PRESETS[Number(select.value)];if(!preset)return;
+		var i=document.querySelectorAll('.item-number').length,foodIndex=this._getFoodItemIndex(i),arrays=this._getCookingArrays();
+		if(i>=this.Constants.MAX_ITEMS || arrays.some(function(data){return SavegameEditor._getArrayRecordCount(data.offset)<(foodIndex+1)*data.records;})){MarcDialogs.alert('料理栏已满或当前存档缺少料理数据。');return;}
+		this.save();this._writeItemName(i,preset.item);tempFile.writeU32(this._getItemQuantityOffset(i),1);
+		if(typeof this.Offsets.ITEMS_EQUIPPED==='number')tempFile.writeU32(this.Offsets.ITEMS_EQUIPPED+i*8,0);
+		this._clearCookingSlot(foodIndex);
+		for(var j=0;j<preset.ingredients.length;j++)this._writeString64(this.Offsets['COOK_MATERIAL'+j],preset.ingredients[j],foodIndex);
+		tempFile.writeF32(this.Offsets.COOK_HEALTH_TIME+foodIndex*16,preset.health);tempFile.writeF32(this.Offsets.COOK_HEALTH_TIME+foodIndex*16+8,preset.time);
+		tempFile.writeF32(this.Offsets.COOK_EFFECT0+foodIndex*16,preset.effect);tempFile.writeF32(this.Offsets.COOK_EFFECT0+foodIndex*16+8,preset.level);
+		tempFile.writeF32(this.Offsets.COOK_EFFECT1+foodIndex*16,this._getFoodPresetPrice(preset));
+		var row=this._createItemRow(i,'food');document.getElementById('container-food').appendChild(row);this._appendItemModifiers(i);row.scrollIntoView({block:'nearest',behavior:'smooth'});
+	},
+	_getFoodPresetPrice:function(preset){
+		var total=preset.ingredients.reduce(function(sum,id){return sum+(BOTW_INGREDIENT_PRICES[id]||0);},0),mult=[0,1.5,1.8,2.1,2.4,2.8][preset.ingredients.length]||0;
+		return Math.ceil(Math.floor(total*mult)/10)*10;
+	},
+	renderFoodPresetPreview:function(){
+		var select=document.getElementById('select-food-preset'),preview=document.getElementById('food-preset-preview');
+		if(!select || !preview)return;
+		var preset=BOTW_FOOD_PRESETS[Number(select.value)];
+		if(!preset){preview.textContent='';return;}
+		var effect;
+		if(preset.effect===2)
+			effect='生命 +'+(preset.level/4)+' 心';
+		else if(preset.effect===14)
+			effect='精力 +'+(preset.level/1000)+' 圈';
+		else if(preset.effect===15)
+			effect='毅力 +'+(preset.level/5)+' 圈';
+		else{
+			var labels={4:'耐热',5:'耐寒',6:'防电',10:'攻击力',11:'防御力',12:'静音',13:'移动速度',16:'防火'},numerals=['','一','二','三'];
+			effect=labels[preset.effect]?labels[preset.effect]+numerals[preset.level]+'级':'无效果';
+		}
+		var counts={},order=[];
+		preset.ingredients.forEach(function(id){
+			var name=SavegameEditor._getItemTranslation(id).replace(/<[^>]*>/g,'');
+			if(!counts[name]){counts[name]=0;order.push(name);}
+			counts[name]++;
+		});
+		if(preset.note)effect=preset.note;
+		var duration=preset.time>0?Math.floor(preset.time/60)+':'+String(Math.floor(preset.time%60)).padStart(2,'0'):'—';
+		preview.textContent=preset.group+' · '+effect+' · '+duration+' · '+order.map(function(name){return name+'×'+counts[name];}).join(' + ')+' · 售价 '+this._getFoodPresetPrice(preset)+' 卢比';
 	},
 	_getFoodItemIndex:function(i){
 		var index=0;
@@ -1450,6 +1614,7 @@ SavegameEditor={
 
 
 		MarcTooltips.add('.tab-button',{className:'dark',fixed:true});
+		MarcTooltips.add('.nav-actions .button',{className:'dark',fixed:true});
 	},
 
 	_timeToString:function(timeVal){
@@ -1507,6 +1672,11 @@ SavegameEditor={
 		setValue('defeated-molduga', tempFile.readU32(this.Offsets.DEFEATED_MOLDUGA_COUNTER));
 		setValue('playtime',this._timeToString(tempFile.readU32(this.Offsets.PLAYTIME)));
 
+		var footprintAvailable=typeof this.Offsets.FIRST_TOUCHDOWN==='number';
+		var footprintField=document.getElementById('checkbox-footprint-mode');
+		footprintField.disabled=!footprintAvailable;
+		footprintField.checked=footprintAvailable && !!tempFile.readU32(this.Offsets.FIRST_TOUCHDOWN);
+		document.getElementById('row-footprint-mode').style.display=footprintAvailable?'flex':'none';
 
 		/* motorcycle */
 		/* 摩托车 */
@@ -1590,6 +1760,9 @@ SavegameEditor={
 		tempFile.writeU32(this.Offsets.DEFEATED_TALUS_COUNTER, getValue('defeated-talus'));
 		tempFile.writeU32(this.Offsets.DEFEATED_MOLDUGA_COUNTER, getValue('defeated-molduga'));
 
+		if(typeof this.Offsets.FIRST_TOUCHDOWN==='number'){
+			tempFile.writeU32(this.Offsets.FIRST_TOUCHDOWN, getField('checkbox-footprint-mode').checked?1:0);
+		}
 
 		/* MOTORCYCLE */
 		/* 摩托车 */
@@ -1649,7 +1822,7 @@ SavegameEditor={
 
 /* TABS */
 /*标签*/
-var availableTabs=['home','weapons','bows','shields','clothes','materials','food','other','horses','master','about'];
+var availableTabs=['home','weapons','bows','shields','clothes','materials','food','other','map','towers','shrines','horses','master','about'];
 
 
 var currentTab;

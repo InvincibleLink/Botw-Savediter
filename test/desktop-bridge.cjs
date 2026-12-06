@@ -146,6 +146,9 @@ async function main(){
     assert.equal(await evaluate('window.__READ_PATH__'), openedPath);
     assert.equal(await evaluate('getComputedStyle(document.getElementById("the-editor")).display'), 'block', 'Editor should be visible after open.');
     assert.equal(await evaluate('document.querySelectorAll(".item-number").length > 0'), true, 'Items should load.');
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.nav-actions > button')).map(button=>button.getAttribute('data-tooltip'))`),['关闭','保存','另存为'],'Desktop action icons keep hover tooltips');
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.nav-actions > button')).map(button=>button.textContent.trim())`),['','',''],'Desktop actions are icon-only');
+    assert.equal(await evaluate(`document.getElementById('desktop-save-as').classList.contains('icon-only')`),true,'Save-as uses the icon-only action style');
     await evaluate('new Promise(resolve=>setTimeout(resolve,100))');
     assert.equal(await evaluate('!document.getElementById("save-capture").hidden'), true, 'Sibling screenshot is shown.');
     assert.ok((await evaluate('window.__INVOKES__')).some(entry => entry.command==='read_save_capture' && entry.args.path===openedPath), 'Capture lookup uses the opened save path.');
@@ -170,6 +173,11 @@ async function main(){
     assert.equal(await evaluate('window.__BOTW_DESKTOP__.getPath()'), saveAsPath);
     const invokesAfterSaveAs = await evaluate('window.__INVOKES__');
     assert.equal(invokesAfterSaveAs.filter(entry => entry.command === 'backup_file').length, 1, 'Save-as must not back up a new path.');
+
+    await evaluate('BOTWMap.saveTrackFile(new Uint8Array([1,2,3,4]).buffer,"trackblock00.sav")');
+    const trackerWrite=(await evaluate('window.__WRITES__')).at(-1);
+    assert.equal(trackerWrite.path,saveAsPath,'Footprint export uses native save dialog');
+    assert.equal(trackerWrite.length,4,'Footprint export writes the selected bytes');
 
     // Cancelling open keeps the current path; closing clears it.
     await evaluate('window.__OPEN_CANCELLED__=true');

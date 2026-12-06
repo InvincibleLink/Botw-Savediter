@@ -41,6 +41,9 @@
     <script type="text/javascript" src="js/zelda-botw.locations.js"></script>
     <script type="text/javascript" src="js/zelda-botw.places.js"></script>
     <script type="text/javascript" src="js/zelda-botw.scaling.js"></script>
+    <script type="text/javascript" src="js/zelda-botw.map-data.js"></script>
+    <script type="text/javascript" src="js/zelda-botw.map-height.js"></script>
+    <script type="text/javascript" src="js/zelda-botw.map.js"></script>
     <script type="text/javascript" src="js/zelda-botw.icons.js"></script>
     <script type="text/javascript" src="js/zelda-botw.master.js"></script>
     <script type="text/javascript" src="js/zelda-botw.desktop.js"></script>
@@ -92,6 +95,9 @@
                             class="tab-icon food"></i></button>
                     <button id="tab-button-other" title="重要物品" class="tab-button" onclick="showTab('other')"><i
                             class="tab-icon other"></i></button>
+                    <button id="tab-button-map" title="地图" aria-label="地图" class="tab-button" onclick="showTab('map')"><i class="tab-icon map"></i></button>
+                    <button id="tab-button-towers" title="高塔" aria-label="高塔" class="tab-button" onclick="showTab('towers')"><i class="tab-icon towers"></i></button>
+                    <button id="tab-button-shrines" title="神庙" aria-label="神庙" class="tab-button" onclick="showTab('shrines')"><i class="tab-icon shrines"></i></button>
                     <button id="tab-button-horses" title="马匹" class="tab-button" onclick="showTab('horses')"><i
                             class="tab-icon horses"></i></button>
                     <button id="tab-button-master" title="高级编辑" class="tab-button" onclick="showTab('master')"><i
@@ -101,8 +107,8 @@
                 </div>
                 <div class="nav-actions">
                     <!-- 关闭与保存 -->
-                    <button class="button with-icon icon3" onclick="closeFile()">关闭文件</button>
-                    <button class="button colored blue with-icon icon9" onclick="saveChanges()">保存文件</button>
+                    <button class="button with-icon icon3 icon-only" type="button" onclick="closeFile()" title="关闭" aria-label="关闭"></button>
+                    <button class="button colored blue with-icon icon9 icon-only" type="button" onclick="saveChanges()" title="保存" aria-label="保存"></button>
                 </div>
             </div>
         </div>
@@ -139,6 +145,10 @@
         <div class="row row-items">
             <div class="seven columns"><label for="select-pouch-shields">盾牌背包格数</label></div>
             <div class="two columns w200"><select id="select-pouch-shields" class="full-width"></select></div>
+        </div>
+        <div class="row row-items" id="row-footprint-mode">
+            <div class="seven columns"><label for="checkbox-footprint-mode">足迹模式</label><span class="home-setting-detail">需 DLC；同步设置离开初始台地状态，影响血月等游戏进度。</span></div>
+            <div class="two columns text-right"><input id="checkbox-footprint-mode" type="checkbox" value="1"/><label for="checkbox-footprint-mode"> </label></div>
         </div>
         <!-- 英杰之力 -->
         <!-- 乌尔波扎 -->
@@ -328,6 +338,70 @@
             </div>
         </div>
     </div>
+    <div id="tab-map">
+        <h3>海拉鲁地图</h3>
+        <div class="map-statusbar"><strong id="map-current-tool">选择</strong><span id="map-pointer-position">坐标 X —　Z —</span><span id="map-current-zoom">缩放 100%</span><span id="map-selection-name" role="status">点击地图选择位置</span></div>
+        <div class="map-toolbar">
+            <label><input id="map-show-towers" type="checkbox" checked> 高塔</label>
+            <label><input id="map-show-shrines" type="checkbox" checked> 神庙</label>
+            <label><input id="map-show-horses" type="checkbox" checked> 马匹</label>
+            <label id="map-pin-options" hidden>标记 <select id="map-pin-type"><option value="31">星星</option><option value="27">剑</option><option value="28">弓</option><option value="29">盾</option><option value="30">锅</option><option value="32">宝箱</option><option value="33">骷髅</option><option value="34">叶子</option><option value="35">钻石</option></select></label>
+            <span id="map-height-option" hidden><label><input id="map-auto-height" type="checkbox" checked> 自动高度</label><label>高度 Y <input id="map-y" type="number" step="0.1" value="0" readonly></label></span>
+            <input id="map-x" type="hidden" value="0"><input id="map-z" type="hidden" value="0">
+        </div>
+        <div id="map-footprint-actions" class="map-actions" hidden><label>足迹文件 <input id="map-track-file" type="file" accept=".sav"></label><label>记录段 <input id="map-track-segment" type="number" min="1" max="48" value="1"></label><button id="map-clear-drawing">清除绘制</button><button id="map-clear-segment">清空所选段</button><button id="map-clear-track">清空全部足迹</button><button id="map-export-track">导出足迹文件</button><span id="map-track-current"></span><span id="map-track-preview"></span><span>选择文件后会在图上显示其中的轨迹。存档的“记录块”就是文件的 Track ID（文件头第 2 个字节）；文件名编号为记录块除以 32 的余数，多个存档可共用一个文件的不同记录段。“清空所选段 / 清空全部足迹”只导出副本，不会改写原文件；请先备份，把导出文件改回原文件名，完全退出游戏后再替换 tracker 目录中的同名文件（普通模式 trackblockNN.sav，大师模式 trackblock_hardNN.sav）。</span></div>
+        <div id="map-workspace" class="map-workspace">
+            <div id="map-viewport" class="map-viewport"><div id="map-surface" class="map-surface"><div id="map-tiles" class="map-tiles"></div><svg id="map-drawing" viewBox="0 0 12000 10000" preserveAspectRatio="none"><path id="map-track-other" fill="none" stroke="#5fe3ff" stroke-opacity=".7" stroke-width="36" stroke-linejoin="round" stroke-linecap="round"/><path id="map-track-line" fill="none" stroke="#ffb703" stroke-width="44" stroke-linejoin="round" stroke-linecap="round"/><path id="map-drawing-line" fill="none" stroke="#79ffb1" stroke-width="36" stroke-linejoin="round" stroke-linecap="round"/></svg><div id="map-markers"></div><div id="map-player-marker" class="map-position-marker player" title="林克位置" hidden>●</div><div id="map-warp-marker" class="map-position-marker warp" title="传送标注器" hidden><img id="map-warp-icon" alt=""></div><div id="map-horse-marker" class="map-position-marker horse" title="马匹位置" hidden>♞</div><div id="map-cursor" class="map-cursor" hidden></div></div></div>
+            <div id="map-tools" class="map-tools" role="toolbar" aria-label="地图工具">
+                <div id="map-tools-handle" class="map-tools-handle" title="拖动工具栏" aria-label="拖动工具栏">⠿</div>
+                <button type="button" data-map-tool="select" aria-pressed="true" class="map-tool active" title="选择"><span>↖</span><small>选择</small></button>
+                <button type="button" data-map-tool="player" aria-pressed="false" class="map-tool" title="林克位置"><span>◎</span><small>林克</small></button>
+                <button type="button" data-map-tool="horse" aria-pressed="false" class="map-tool" title="马匹位置"><span>♞</span><small>马匹</small></button>
+                <button type="button" data-map-tool="warp" aria-pressed="false" class="map-tool" title="传送标注器"><span>◇</span><small>传送</small></button>
+                <button type="button" data-map-tool="pin" aria-pressed="false" class="map-tool" title="地图标记"><span>★</span><small>标记</small></button>
+                <button type="button" data-map-tool="activate" aria-pressed="false" class="map-tool" title="开启地点"><span>◆</span><small>开启</small></button>
+                <button type="button" data-map-tool="draw" aria-pressed="false" class="map-tool" title="足迹画笔"><span>✎</span><small>足迹</small></button>
+                <div class="map-tools-separator"></div><button type="button" id="map-zoom-in" title="放大" aria-label="放大">＋</button><button type="button" id="map-zoom-out" title="缩小" aria-label="缩小">−</button><button type="button" id="map-fit" title="适应地图">适应</button>
+            </div>
+        </div>
+        <p class="map-credit">地图：<a href="https://objmap.zeldamods.org/" target="_blank" rel="noopener noreferrer">ZeldaMods Object Map</a></p>
+    </div>
+    <!-- 选项卡：高塔 -->
+    <div id="tab-towers">
+        <h3>高塔</h3>
+        <p class="home-setting-detail" style="text-align:left">每行对应一座高塔：“访问”写入地点记录，“地图”写入可传送的地图标记。改动后点“保存修改”生效；底部的批量按钮会先写入当前勾选再统一处理。</p>
+        <div class="location-toolbar">
+            <input id="location-filter-towers" type="search" placeholder="筛选高塔名称" aria-label="筛选高塔名称" oninput="SavegameEditor._filterLocationRows('towers')"/>
+            <span id="location-count-towers" class="home-setting-detail" role="status"></span>
+        </div>
+        <div id="location-list-towers" class="location-list" role="group" aria-label="高塔列表"></div>
+        <div class="location-batch" role="group" aria-label="高塔批量操作">
+            <button type="button" onclick="batchLocation('towers','visit')">访问所有</button>
+            <button type="button" onclick="batchLocation('towers','clear')">清除访问</button>
+            <button type="button" onclick="batchLocation('towers','open')">点亮高塔</button>
+            <button type="button" onclick="batchLocation('towers','close')">关闭高塔地图</button>
+            <button type="button" onclick="batchLocation('towers','pin')">将图钉添加到地图</button>
+            <button type="button" onclick="batchLocation('towers','unpin')">移除图钉</button>
+        </div>
+    </div>
+    <!-- 选项卡：神庙 -->
+    <div id="tab-shrines">
+        <h3>神庙</h3>
+        <p class="home-setting-detail" style="text-align:left">按所属高塔区域分组，每行对应一座神庙，显示名称、试练名称与编号：“访问”写入地点记录，“传送点”写入可传送的地图标记。改动后点“保存修改”生效；底部的批量按钮会先写入当前勾选再统一处理。</p>
+        <div class="location-toolbar">
+            <input id="location-filter-shrines" type="search" placeholder="筛选神庙名称、试练或编号" aria-label="筛选神庙名称、试练或编号" oninput="SavegameEditor._filterLocationRows('shrines')"/>
+            <span id="location-count-shrines" class="home-setting-detail" role="status"></span>
+        </div>
+        <div id="location-list-shrines" class="location-list" role="group" aria-label="神庙列表"></div>
+        <div class="location-batch" role="group" aria-label="神庙批量操作">
+            <button type="button" onclick="batchLocation('shrines','visit')">访问所有</button>
+            <button type="button" onclick="batchLocation('shrines','clear')">清除访问</button>
+            <button type="button" onclick="batchLocation('shrines','open')">开启传送点</button>
+            <button type="button" onclick="batchLocation('shrines','close')">关闭传送点</button>
+            <button type="button" onclick="batchLocation('shrines','pin')">将图钉添加到地图</button>
+            <button type="button" onclick="batchLocation('shrines','unpin')">移除图钉</button>
+        </div>
+    </div>
     <!-- 选项卡：武器 -->
     <div id="tab-weapons" class="equipment-tab">
         <h3>武器 <span id="capacity-weapons" class="equipment-capacity"></span></h3>
@@ -371,6 +445,8 @@
     <!-- 选项卡：料理 -->
     <div id="tab-food" class="inventory-tab">
         <h3>料理</h3>
+        <div class="food-presets"><label for="select-food-preset">常用料理</label><select id="select-food-preset" onchange="SavegameEditor.renderFoodPresetPreview()"></select><button type="button" onclick="SavegameEditor.addFoodPreset()">添加配方</button><span>附魔料理需配合 WMC 操作。</span></div>
+        <div id="food-preset-preview" class="food-preset-preview" aria-live="polite"></div>
         <div class="inventory-list">
             <div class="item-list-header"><span>图标</span><span>料理名称</span><span>食材（最多5个）</span><span>数量</span><span>操作</span></div>
             <div id="container-food"></div>
