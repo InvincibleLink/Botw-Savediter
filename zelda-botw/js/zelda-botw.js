@@ -9,13 +9,25 @@ var currentEditingItem=null;
 /* Cooking presets. Four effect ingredients plus a dragon horn produce the
    effect's maximum level for 30 minutes; a dish restores 4× the ingredient's
    quarter-hearts, and the horn itself restores 3. */
+var BOTW_COOK_INGREDIENTS={};
+var BOTW_COOK_DISH_TYPES={
+	'炒野菜（植物）':{key:'vegetable',label:'炒野菜',item:'Item_Cook_B_01'},
+	'烤蘑菇串（蘑菇）':{key:'mushroom',label:'烤蘑菇串',item:'Item_Cook_A_01'},
+	'炖水果（水果）':{key:'fruit',label:'炖水果',item:'Item_Cook_B_02'},
+	'烤魚（鱼类）':{key:'fish',label:'烤鱼',item:'Item_Cook_B_05'},
+	'药剂（昆虫）':{key:'insect',label:'药剂',item:'Item_Cook_C_17'}
+};
 var BOTW_FOOD_PRESETS=(function(){
 	var presets=[],HORN='Item_Enemy_52',labels={4:'耐热',5:'耐寒',6:'防电',10:'攻击力',11:'防御力',12:'静音',13:'移动速度',16:'防火'},numerals=['','一','二','三'];
 	function add(group,item,effect,level,id,name,health){
 		presets.push({group:group,name:labels[effect]+numerals[level]+'级 · 30 分钟 · '+name+'×4 + 龙角',item:item,ingredients:[id,id,id,id,HORN],effect:effect,level:level,health:health*4+3,time:1800});
 	}
 	function addEffect(group,item,effect,level,list){
-		for(var i=0;i<list.length;i++)add(group,item,effect,level,list[i][0],list[i][1],list[i][2]);
+		for(var i=0;i<list.length;i++){
+			add(group,item,effect,level,list[i][0],list[i][1],list[i][2]);
+			if(!BOTW_COOK_INGREDIENTS[list[i][0]])
+				BOTW_COOK_INGREDIENTS[list[i][0]]={id:list[i][0],name:list[i][1],group:group,category:BOTW_COOK_DISH_TYPES[group].key,dish:BOTW_COOK_DISH_TYPES[group],effect:effect,health:list[i][2],potency:2};
+		}
 	}
 	function repeat(id,count){var result=[];for(var i=0;i<count;i++)result.push(id);return result;}
 	function special(group,name,item,ingredients,effect,level,health,time,note){
@@ -87,6 +99,37 @@ var BOTW_FOOD_PRESETS=(function(){
 	special('特殊附魔料理（WMC）','超强光弓 · 十连散射 +120','Item_Cook_A_13',['BeeHome','Item_FishGet_I','Item_FishGet_I','Item_Enemy_48','Item_Roast_41'],-1,0,120,0,'附魔数值 +120 · 十连散射');
 	special('特殊附魔料理（WMC）','盾攻防 +120 · 烤肉串','Item_Cook_B_06',['Item_Meat_11','Item_Meat_11','Item_Meat_11','Item_Meat_11','Item_InsectGet_F'],-1,0,120,0,'附魔数值 +120 · 盾攻防提升');
 	special('特殊附魔料理（WMC）','无摩擦盾牌 · 速速药','Item_Cook_C_17',['Item_InsectGet_S','Item_Enemy_24','Item_Enemy_33','Item_Enemy_34','Item_Enemy_34'],13,1,0,660,'附魔数值 0 · 盾牌无摩擦');
+
+	/* Common dishes made from the same effect ingredients without a dragon horn:
+	   three ingredients reach level 3, two reach level 2; each ingredient adds
+	   50 seconds to the effect. */
+	function fmtTime(seconds){return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');}
+	function common(group,item,effect,id,name,health,count){
+		var level=(effect===4||effect===5||effect===16)?2:(count>=3?3:2);
+		var time=count*50;
+		presets.push({group:group,name:labels[effect]+numerals[level]+'级 · '+fmtTime(time)+' · '+name+'×'+count,item:item,ingredients:repeat(id,count),effect:effect,level:level,health:health*count,time:time});
+	}
+	var commonList=[
+		['炒野菜（植物）','Item_Cook_B_01',10,'Item_PlantGet_G','大剑草',8],
+		['炒野菜（植物）','Item_Cook_B_01',11,'Item_PlantGet_H','铠甲草',8],
+		['炒野菜（植物）','Item_Cook_B_01',13,'Item_PlantGet_M','速速胡萝卜',10],
+		['炒野菜（植物）','Item_Cook_B_01',12,'Item_PlantGet_J','静谧公主',11],
+		['烤蘑菇串（蘑菇）','Item_Cook_A_01',10,'Item_MushroomGet_L','大剑蘑菇',8],
+		['烤蘑菇串（蘑菇）','Item_Cook_A_01',11,'Item_MushroomGet_M','铠甲蘑菇',8],
+		['烤蘑菇串（蘑菇）','Item_Cook_A_01',13,'Item_MushroomGet_D','速速蘑菇',8],
+		['炖水果（水果）','Item_Cook_B_02',10,'Item_Fruit_H','大剑香蕉',10],
+		['炖水果（水果）','Item_Cook_B_02',11,'Item_Fruit_J','铠甲南瓜',12],
+		['炖水果（水果）','Item_Cook_B_02',13,'Item_Fruit_E','速速莲蓬',8],
+		['烤魚（鱼类）','Item_Cook_B_05',10,'Item_FishGet_E','大剑鲤鱼',14],
+		['烤魚（鱼类）','Item_Cook_B_05',11,'Item_FishGet_G','铠甲鲷鱼',14],
+		['烤魚（鱼类）','Item_Cook_B_05',12,'Item_FishGet_X','潜行鳟鱼',8],
+		['药剂（昆虫）','Item_Cook_C_17',10,'Item_InsectGet_G','大剑独角仙',8],
+		['药剂（昆虫）','Item_Cook_C_17',11,'Item_InsectGet_P','铠甲独角仙',8],
+		['药剂（昆虫）','Item_Cook_C_17',13,'Item_InsectGet_S','速速蜥蜴',4],
+		['药剂（昆虫）','Item_Cook_C_17',12,'Item_InsectGet_E','静静萤火虫',4]
+	];
+	commonList.forEach(function(entry){common(entry[0],entry[1],entry[2],entry[3],entry[4],entry[5],3);common(entry[0],entry[1],entry[2],entry[3],entry[4],entry[5],2);});
+	BOTW_COOK_INGREDIENTS['Item_Enemy_52']={id:'Item_Enemy_52',name:'奥尔龙的犄角碎片',group:'其他',category:'other',effect:0,health:3,potency:0};
 
 	return presets;
 })();
@@ -967,6 +1010,9 @@ SavegameEditor={
 	addFoodPreset:function(){
 		this._finishEditingItem();
 		var select=document.getElementById('select-food-preset'),preset=BOTW_FOOD_PRESETS[Number(select.value)];if(!preset)return;
+		this._addFoodDish(preset);
+	},
+	_addFoodDish:function(preset){
 		var i=document.querySelectorAll('.item-number').length,foodIndex=this._getFoodItemIndex(i),arrays=this._getCookingArrays();
 		if(i>=this.Constants.MAX_ITEMS || arrays.some(function(data){return SavegameEditor._getArrayRecordCount(data.offset)<(foodIndex+1)*data.records;})){MarcDialogs.alert('料理栏已满或当前存档缺少料理数据。');return;}
 		this.save();this._writeItemName(i,preset.item);tempFile.writeU32(this._getItemQuantityOffset(i),1);
@@ -977,6 +1023,112 @@ SavegameEditor={
 		tempFile.writeF32(this.Offsets.COOK_EFFECT0+foodIndex*16,preset.effect);tempFile.writeF32(this.Offsets.COOK_EFFECT0+foodIndex*16+8,preset.level);
 		tempFile.writeF32(this.Offsets.COOK_EFFECT1+foodIndex*16,this._getFoodPresetPrice(preset));
 		var row=this._createItemRow(i,'food');document.getElementById('container-food').appendChild(row);this._appendItemModifiers(i);row.scrollIntoView({block:'nearest',behavior:'smooth'});
+	},
+	_cookEffectLabel:function(effect,level){
+		var labels={4:'耐热',5:'耐寒',6:'防电',10:'攻击力',11:'防御力',12:'静音',13:'移动速度',16:'防火'},numerals=['','一','二','三'];
+		return labels[effect]?labels[effect]+numerals[level]+'级':'无效果';
+	},
+	_formatCookTime:function(seconds){return Math.floor(seconds/60)+':'+String(Math.round(seconds%60)).padStart(2,'0');},
+	computeCookedDish:function(ids){
+		ids=(ids||[]).filter(function(id){return !!BOTW_COOK_INGREDIENTS[id];});
+		var solid=ids.filter(function(id){return id!=='Item_Enemy_52';});
+		if(!solid.length)return null;
+		var counts={},order=[];
+		solid.forEach(function(id){
+			var category=BOTW_COOK_INGREDIENTS[id].category;
+			if(!counts[category]){counts[category]=0;order.push(category);}
+			counts[category]++;
+		});
+		var category=order[0],max=0;
+		order.forEach(function(key){if(counts[key]>max){max=counts[key];category=key;}});
+		var dish=BOTW_COOK_DISH_TYPES['炒野菜（植物）'];
+		Object.keys(BOTW_COOK_DISH_TYPES).forEach(function(key){if(BOTW_COOK_DISH_TYPES[key].key===category)dish=BOTW_COOK_DISH_TYPES[key];});
+		var totals={},effectOrder=[];
+		solid.forEach(function(id){
+			var ingredient=BOTW_COOK_INGREDIENTS[id];
+			if(!ingredient.effect)return;
+			if(!totals[ingredient.effect]){totals[ingredient.effect]=0;effectOrder.push(ingredient.effect);}
+			totals[ingredient.effect]+=ingredient.potency||2;
+		});
+		var effect=0,best=0;
+		effectOrder.forEach(function(code){if(totals[code]>best){best=totals[code];effect=code;}});
+		var level=0;
+		if(effect){
+			level=best<=2?1:best<=4?2:3;
+			if(effect===4||effect===5||effect===16)level=Math.min(level,2);
+		}
+		var horn=ids.indexOf('Item_Enemy_52')>=0;
+		var time=horn?1800:ids.length*50;
+		var health=ids.reduce(function(sum,id){return sum+(BOTW_COOK_INGREDIENTS[id].health||0);},0);
+		var summary={},summaryOrder=[];
+		ids.forEach(function(id){
+			var name=BOTW_COOK_INGREDIENTS[id].name;
+			if(!summary[name]){summary[name]=0;summaryOrder.push(name);}
+			summary[name]++;
+		});
+		var effectLabel=this._cookEffectLabel(effect,level);
+		var duration=time>0?this._formatCookTime(time):'—';
+		var result={
+			group:dish.label,
+			name:dish.label+' · '+effectLabel+' · '+duration+' · '+summaryOrder.map(function(name){return name+'×'+summary[name];}).join(' + '),
+			item:dish.item,
+			ingredients:ids,
+			effect:effect,
+			level:level,
+			health:health,
+			time:time
+		};
+		result.price=this._getFoodPresetPrice(result);
+		return result;
+	},
+	_initCookCalculator:function(){
+		var host=document.getElementById('cook-slots');
+		if(!host||host.children.length)return;
+		var categories={vegetable:'植物',mushroom:'蘑菇',fruit:'水果',fish:'鱼类',insect:'昆虫',other:'其他'};
+		var byCategory={};
+		Object.keys(BOTW_COOK_INGREDIENTS).forEach(function(id){
+			var ingredient=BOTW_COOK_INGREDIENTS[id];
+			(byCategory[ingredient.category]=byCategory[ingredient.category]||[]).push(ingredient);
+		});
+		for(var slot=0;slot<5;slot++){
+			var select=document.createElement('select');
+			select.id='cook-slot-'+slot;
+			select.setAttribute('aria-label','料理材料 '+(slot+1));
+			select.appendChild(new Option('（空）',''));
+			Object.keys(categories).forEach(function(category){
+				var list=byCategory[category];
+				if(!list)return;
+				var group=document.createElement('optgroup');
+				group.label=categories[category];
+				list.sort(function(a,b){return a.name.localeCompare(b.name,'zh');});
+				list.forEach(function(ingredient){group.appendChild(new Option(ingredient.name,ingredient.id));});
+				select.appendChild(group);
+			});
+			select.addEventListener('change',function(){SavegameEditor.renderCookPreview();},false);
+			host.appendChild(select);
+		}
+	},
+	renderCookPreview:function(){
+		var preview=document.getElementById('cook-preview');
+		if(!preview)return;
+		var ids=[];
+		for(var slot=0;slot<5;slot++){
+			var select=document.getElementById('cook-slot-'+slot);
+			if(select && select.value)ids.push(select.value);
+		}
+		var dish=this.computeCookedDish(ids);
+		preview.textContent=dish?dish.name+' · 回复 '+(dish.health/4)+' 心 · 售价 '+dish.price+' 卢比':'';
+	},
+	addCookedDish:function(){
+		this._finishEditingItem();
+		var ids=[];
+		for(var slot=0;slot<5;slot++){
+			var select=document.getElementById('cook-slot-'+slot);
+			if(select && select.value)ids.push(select.value);
+		}
+		var dish=this.computeCookedDish(ids);
+		if(!dish)return;
+		this._addFoodDish(dish);
 	},
 	_getFoodPresetPrice:function(preset){
 		var total=preset.ingredients.reduce(function(sum,id){return sum+(BOTW_INGREDIENT_PRICES[id]||0);},0),mult=[0,1.5,1.8,2.1,2.4,2.8][preset.ingredients.length]||0;
@@ -2684,6 +2836,7 @@ SavegameEditor={
 		this._loadRunes();
 		this._loadLocationRows('towers');
 		this._loadLocationRows('shrines');
+		this._initCookCalculator();
 		var foodPresets=document.getElementById('select-food-preset');
 		if(!foodPresets.options.length){
 			var groups={};

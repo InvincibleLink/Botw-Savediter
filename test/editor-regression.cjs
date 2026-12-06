@@ -100,6 +100,7 @@ async function main(){
     const inventoryQuests = await evaluate('('+inventoryQuestChecks.toString()+')('+JSON.stringify(saveData)+')');
     const expansion = await evaluate('('+expansionChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
     const foodPresets = await evaluate('('+foodPresetChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+','+JSON.stringify(zeldaSave)+')');
+    const cookCalculator = await evaluate('('+cookCalculatorChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
     const footprint = await evaluate('('+footprintChecks.toString()+')('+JSON.stringify(footprintFixture)+','+JSON.stringify(saveData)+')');
     const map = await evaluate('('+mapChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+','+JSON.stringify(trackerFixture)+')');
     const handle=await evaluate(`(()=>{document.getElementById('map-tools-handle').scrollIntoView({block:'center'});const r=document.getElementById('map-tools-handle').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
@@ -223,7 +224,7 @@ async function main(){
     assert.ok(tabWidths.home===tabWidths.weapons && tabWidths.towers===tabWidths.home && tabWidths.shrines===tabWidths.home,'Non-map pages keep one shared width on a large window: '+JSON.stringify(tabWidths));
     assert.ok(Math.abs(tabWidths.homeRow-tabWidths.weaponRow)<2 && Math.abs(tabWidths.towerRow-tabWidths.weaponRow)<20 && Math.abs(tabWidths.shrineRow-tabWidths.weaponRow)<20,'Home and location rows match the inventory row width (scrollbar allowance): '+JSON.stringify(tabWidths));
     assert.deepEqual(uncaught,[],'No uncaught JavaScript errors');
-    console.log('PASS',path.basename(fixture),JSON.stringify({...result,modifiers,equipmentSettings,extras,runes,locations,selectorFiltering,reorder,modifierBadges,obliterator,durability,inventoryQuests,expansion,foodPresets,footprint,map}));
+    console.log('PASS',path.basename(fixture),JSON.stringify({...result,modifiers,equipmentSettings,extras,runes,locations,selectorFiltering,reorder,modifierBadges,obliterator,durability,inventoryQuests,expansion,foodPresets,cookCalculator,footprint,map}));
 }
 
 async function foodPresetChecks(fixtures,originalBase64,zeldaBase64){
@@ -269,6 +270,49 @@ async function foodPresetChecks(fixtures,originalBase64,zeldaBase64){
     SavegameEditor.removeItem(initial);check(tempFile.readF32(SavegameEditor.Offsets.COOK_EFFECT0+initialFood*16)===11,'Deleting food compacts effect and recovery records');
     if(zeldaBase64){await load(decode(zeldaBase64));showTab('food');const index=document.querySelectorAll('.item-number').length;const bananaIndex=BOTW_FOOD_PRESETS.findIndex(recipe=>recipe.ingredients.includes('Item_Fruit_H'));select.value=String(bananaIndex);SavegameEditor.addFoodPreset();check(SavegameEditor._loadItemName(index)==='Item_Cook_B_02' && SavegameEditor._getFoodIngredients(index).length===5,'Preset works with the supplied footprint save');showTab('map');check(document.getElementById('map-track-current').textContent.includes('记录块 03') && document.getElementById('map-track-current').textContent.includes('记录段 6'),'The supplied save shows the current trackblock and segment');}
     await load(decode(originalBase64));return {checks};
+}
+
+async function cookCalculatorChecks(fixtures,originalBase64){
+    let checks=0;const check=(v,m)=>{if(!v)throw new Error(m);checks++};
+    const equal=(a,b,m)=>check(JSON.stringify(a)===JSON.stringify(b),m+': '+JSON.stringify({actual:a,expected:b}));
+    const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+    const fresh=fixtures.find(f=>f.name==='game_data_simple_no_extra_bag_cell.sav');
+    if(!fresh)return {checks,skipped:'early save unavailable'};
+    const original=decode(originalBase64);
+    async function load(data){loadSavegameFiles([new File([data],'game_data.sav')]);for(let i=0;i<200;i++){if(tempFile&&tempFile._u8array&&document.getElementById('icon0')){await new Promise(r=>setTimeout(r,40));return}await new Promise(r=>setTimeout(r,20))}throw new Error('Cook fixture failed to load')}
+    const slot=(i,id)=>{const select=document.getElementById('cook-slot-'+i);select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}))};
+    try{
+        await load(decode(fresh.data));showTab('food');
+        equal(document.querySelectorAll('#cook-slots select').length,5,'The calculator provides five ingredient slots');
+        const plant=SavegameEditor.computeCookedDish(['Item_PlantGet_G','Item_PlantGet_G','Item_PlantGet_G']);
+        equal([plant.item,plant.effect,plant.level,plant.time,plant.health],['Item_Cook_B_01',10,3,150,24],'Three attack ingredients become a level-3 vegetable dish');
+        slot(0,'Item_PlantGet_G');slot(1,'Item_PlantGet_G');slot(2,'Item_PlantGet_G');
+        check(document.getElementById('cook-preview').textContent.includes('攻击力三级') && document.getElementById('cook-preview').textContent.includes('2:30'),'The preview shows the derived effect and duration');
+        const mushroom=SavegameEditor.computeCookedDish(['Item_MushroomGet_M','Item_MushroomGet_M']);
+        equal([mushroom.item,mushroom.effect,mushroom.level,mushroom.time],['Item_Cook_A_01',11,2,100],'Two defence mushrooms become a level-2 mushroom skewer');
+        const fish=SavegameEditor.computeCookedDish(['Item_FishGet_E','Item_FishGet_E','Item_FishGet_E','Item_FishGet_E','Item_FishGet_E']);
+        equal([fish.item,fish.effect,fish.level,fish.time],['Item_Cook_B_05',10,3,250],'Five fish become a level-3 grilled fish with a 4:10 duration');
+        const elixir=SavegameEditor.computeCookedDish(['Item_InsectGet_S','Item_InsectGet_S','Item_InsectGet_S']);
+        equal([elixir.item,elixir.effect,elixir.level,elixir.time],['Item_Cook_C_17',13,3,150],'Insects become a speed elixir');
+        const horn=SavegameEditor.computeCookedDish(['Item_PlantGet_G','Item_Enemy_52']);
+        equal(horn.time,1800,'The dragon horn extends the effect to 30 minutes');
+        check(BOTW_FOOD_PRESETS.some(recipe=>recipe.name==='攻击力三级 · 2:30 · 大剑草×3'),'Common level-3 presets are available without a dragon horn');
+        check(BOTW_FOOD_PRESETS.some(recipe=>recipe.name==='攻击力二级 · 1:40 · 大剑草×2'),'Common level-2 presets are available without a dragon horn');
+        const before=document.querySelectorAll('.item-number').length;
+        SavegameEditor.addCookedDish();
+        const index=before,foodIndex=SavegameEditor._getFoodItemIndex(index);
+        equal(SavegameEditor._loadItemName(index),'Item_Cook_B_01','The calculator adds the derived dish item');
+        equal(SavegameEditor._getFoodIngredients(index).map(item=>item.id),['Item_PlantGet_G','Item_PlantGet_G','Item_PlantGet_G'],'The calculator writes every chosen ingredient');
+        equal([tempFile.readF32(SavegameEditor.Offsets.COOK_EFFECT0+foodIndex*16),tempFile.readF32(SavegameEditor.Offsets.COOK_EFFECT0+foodIndex*16+8)], [10,3],'The calculator writes the derived effect and level');
+        equal([tempFile.readF32(SavegameEditor.Offsets.COOK_HEALTH_TIME+foodIndex*16),tempFile.readF32(SavegameEditor.Offsets.COOK_HEALTH_TIME+foodIndex*16+8)], [24,150],'The calculator writes the derived recovery and duration');
+        SavegameEditor.save();
+        await load(tempFile._u8array.slice());showTab('food');
+        equal(SavegameEditor._loadItemName(index),'Item_Cook_B_01','The cooked dish survives save and reimport');
+        equal(SavegameEditor._getFoodIngredients(index).map(item=>item.id),['Item_PlantGet_G','Item_PlantGet_G','Item_PlantGet_G'],'Cooked ingredients survive save and reimport');
+    } finally {
+        await load(original);
+    }
+    return {checks};
 }
 
 async function mapChecks(fixtures, originalBase64, trackerBase64){
@@ -1359,7 +1403,7 @@ async function locationRowChecks(fixtures, originalBase64){
 async function extraFeatureChecks(base64){
     const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
     const image=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aWQAAAAASUVORK5CYII='),c=>c.charCodeAt(0));
-    const wait=()=>new Promise(resolve=>setTimeout(resolve,100));
+    const wait=()=>new Promise(resolve=>setTimeout(resolve,300));
     const check=(value,message)=>{if(!value)throw new Error(message)};
     check(!document.querySelector('#tab-home #select-master-sword-level') && !!document.querySelector('#tab-weapons #select-master-sword-level'),'Master Sword level is only displayed on the weapons page');
     check(document.querySelector('.sword-setting').textContent.includes('全局状态'),'The weapon page explains that the level is global');

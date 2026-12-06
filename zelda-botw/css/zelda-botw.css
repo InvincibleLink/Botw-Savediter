@@ -2021,6 +2021,10 @@ i.tab-icon.map, button:active > i.tab-icon.map, button.active > i.tab-icon.map {
 .material-bulk span { color:#d3c5a2; font-size:13px; }
 .food-preset-preview { margin:0 0 8px; color:#d8c9a3; font-size:12px; line-height:1.5; }
 .food-preset-preview:empty { display:none; }
+.food-calculator { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0; }
+.food-calculator label { margin:0; }
+#cook-slots { display:flex; flex-wrap:wrap; gap:6px; }
+#cook-slots select { max-width:180px; }
 .food-effect { display:inline-block; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; vertical-align:middle; color:#ffdc88; font-size:12px; white-space:nowrap; flex:0 1 auto; }
 
 .map-marker.custom { background:#bb405a; }
