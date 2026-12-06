@@ -196,7 +196,8 @@ async function main(){
                 const list=tab.querySelector('.equipment-list, .inventory-list');
                 const number=list.querySelector('.item-number');
                 const itemRow=number.closest('.row-items');
-                return {category,titleTop:tab.querySelector('h3').getBoundingClientRect().top,headerBottom:document.getElementById('header').getBoundingClientRect().bottom,listWidth:list.clientWidth,listContent:list.scrollWidth,pageWidth:document.body.scrollWidth,numberLeft:number.getBoundingClientRect().left,numberRight:number.getBoundingClientRect().right,listLeft:list.getBoundingClientRect().left,rowLeft:itemRow.getBoundingClientRect().left,iconLeft:itemRow.querySelector('img').getBoundingClientRect().left};
+                const actions=itemRow.querySelector('.item-actions');
+                return {category,titleTop:tab.querySelector('h3').getBoundingClientRect().top,headerBottom:document.getElementById('header').getBoundingClientRect().bottom,listWidth:list.clientWidth,listContent:list.scrollWidth,pageWidth:document.body.scrollWidth,numberLeft:number.getBoundingClientRect().left,numberRight:number.getBoundingClientRect().right,listLeft:list.getBoundingClientRect().left,listRight:list.getBoundingClientRect().right,rowLeft:itemRow.getBoundingClientRect().left,rowRight:itemRow.getBoundingClientRect().right,actionsRight:actions?actions.getBoundingClientRect().right:null,iconLeft:itemRow.querySelector('img').getBoundingClientRect().left};
             });
             resolve(result);
         }))`);
@@ -204,6 +205,7 @@ async function main(){
             assert.ok(layout.titleTop>=layout.headerBottom,'Page title is visible below the toolbar at '+width+'px: '+JSON.stringify(layout));
             assert.ok(layout.pageWidth<=width,'Only the list scrolls horizontally at '+width+'px');
             assert.ok(layout.numberLeft>=layout.listLeft && layout.numberRight<=layout.rowLeft && layout.numberRight<layout.iconLeft,'Item numbers are visible in the left gutter before the icon at '+width+'px');
+            if(width===1024) assert.ok(layout.actionsRight!==null && layout.actionsRight<=layout.listRight+1,'The delete/upgrade controls stay inside the '+layout.category+' list at '+width+'px: '+JSON.stringify(layout));
             if(width<574) assert.ok(layout.listContent>layout.listWidth,'Narrow lists can scroll to the delete control');
         }
     }
@@ -221,7 +223,7 @@ async function main(){
     assert.ok(tabWidths.home===tabWidths.weapons && tabWidths.towers===tabWidths.home && tabWidths.shrines===tabWidths.home,'Non-map pages keep one shared width on a large window: '+JSON.stringify(tabWidths));
     assert.ok(Math.abs(tabWidths.homeRow-tabWidths.weaponRow)<2 && Math.abs(tabWidths.towerRow-tabWidths.weaponRow)<20 && Math.abs(tabWidths.shrineRow-tabWidths.weaponRow)<20,'Home and location rows match the inventory row width (scrollbar allowance): '+JSON.stringify(tabWidths));
     assert.deepEqual(uncaught,[],'No uncaught JavaScript errors');
-    console.log('PASS',path.basename(fixture),JSON.stringify({...result,modifiers,equipmentSettings,extras,runes,selectorFiltering,obliterator,durability,expansion}));
+    console.log('PASS',path.basename(fixture),JSON.stringify({...result,modifiers,equipmentSettings,extras,runes,locations,selectorFiltering,reorder,modifierBadges,obliterator,durability,inventoryQuests,expansion,foodPresets,footprint,map}));
 }
 
 async function foodPresetChecks(fixtures,originalBase64,zeldaBase64){

@@ -1383,6 +1383,42 @@ Tainted canvases may not be exported.
 - `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`、`npm run test:desktop` 通过。
 - 未验证：游戏内食用复制出的料理（只验证了存档字段与界面）。
 
+## 2026-12-05 / R061：防具页删除按钮越界与西卡技能解锁标记
+
+### 原始问题
+
+1. 防具页每一行同时有“升级”“删除”两个按钮，但“删除”被挤到页面右侧之外，需要横向滚动才能看到。
+2. 即使用首页“希卡之石能力”解锁全部技能，初始台地上按十字上键 / L 键仍然无效，必须进神庙用一次终端下载一项技能后才可用。
+
+### 原因
+
+1. `.inventory-tab .row-items` / `.numbered-tab .row-items` 的网格只有 4 列，最后一列固定 64px；防具行的操作区包含“升级 + 删除”两个按钮（约 136px），超出列宽后溢出列表。
+2. 对比 `test/save/20261205-2-Master-玛奥努神庙未拿磁铁技能` 与 `20261205-3-Master-玛奥努神庙已拿磁铁技能` 两份存档，逐记录差异只有 9 项；除世界时间、游玩时间、坐标外，只剩：
+   - `CDungeon_DgnObj_DownloadTerminal_A_01_2308174590`（玛·奥努神庙下载终端）`0 -> 1`
+   - `PlayerEquipItemType`（当前手持物类型，切到希卡之石）`0xffffffff -> 2`
+   前者才是游戏在载入时检查的技能解锁状态；R054/R055 写入的 9 个引导标记并不足够。
+
+### 实现
+
+- 防具 / 材料 / 重要物品行网格的最后一列从 64px 调整为 136px，最小宽度 554px → 646px，操作区 `justify-content:flex-end`；“升级 + 删除”不再溢出列表。
+- `unlockRuneShortcut` 在原有 9 个引导标记之外，追加写入 `CDungeon_DgnObj_DownloadTerminal_A_01_2308174590 = 1`（首个神庙下载终端已使用）；不写神庙完成、塔或任务进度。
+- 注释与文档补充该终端的来源与作用；关于页版本更新为 R061 · 2026-12-05。
+
+### 涉及文件
+
+- `zelda-botw/css/zelda-botw.css`
+- `zelda-botw/js/zelda-botw.js`
+- `zelda-botw/index.html`
+- `test/editor-regression.cjs`
+
+### 验证
+
+- 新增布局断言：1024px 下防具 / 材料 / 重要物品每行的操作区右边界不超出列表右边界。
+- `runes` 检查增至 26 项：`unlockRuneShortcut` 写入的 10 个标记（含下载终端）全部为 1，且不改变神庙、塔、任务进度。
+- `npm test`、`BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`、`npm run test:desktop` 通过。
+- 1400px 截图确认防具行“升级”“删除”并排显示在列表内。
+- 待游戏内验证：用“全部解锁”保存后的存档在初始台地直接按十字上键 / L 键能否使用技能。测试前先备份原存档。
+
 ## 2026-12-05 / R062：西卡技能解锁需要装备希卡之石
 
 ### 原始问题

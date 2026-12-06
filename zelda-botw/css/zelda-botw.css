@@ -1698,10 +1698,11 @@ span.tips {
 
 .inventory-tab .row-items, .numbered-tab .row-items {
     display: grid;
-    grid-template-columns: 64px minmax(150px, 1fr) 240px 64px;
+    /* The last column holds the actions cell (upgrade + delete); 136px keeps both buttons inside the list. */
+    grid-template-columns: 64px minmax(150px, 1fr) 240px 136px;
     align-items: center;
     gap: 12px;
-    min-width: 554px;
+    min-width: 646px;
 }
 
 .inventory-tab .row-items > .columns, .numbered-tab .row-items > .columns {
@@ -1812,6 +1813,7 @@ span.tips {
 
 .item-actions {
     display: flex;
+    justify-content: flex-end;
     gap: 8px;
 }
 
