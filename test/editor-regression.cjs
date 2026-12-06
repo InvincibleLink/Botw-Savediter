@@ -1116,6 +1116,10 @@ async function runeChecks(fixtures, originalBase64){
     const state=()=>keys.map(key=>field(key).checked);
     const toggle=(key,value)=>{field(key).checked=value;field(key).dispatchEvent(new Event('change',{bubbles:true}))};
     const read=()=>keys.map(key=>tempFile.readU32(SavegameEditor.Offsets[SavegameEditor.Constants.RUNES[key]]));
+    const menuHashes=[0x03b2d6c7,0x74b5e651,0x6d3c038f,0x9b6c1cfb,0x1f2ca100,0xd667a996,0x08b9060c,0x8d122ba7,0x9007f584,0x943da9b1];
+    const storyHashes=[0x83ccc6d8,0x299b17b0,0xf640f4d0,0x6f49a56a,0xc6415210,0x1d8dc8bd];
+    const readHash=hash=>{const offset=SavegameEditor._searchHash(hash);return typeof offset==='number'?tempFile.readU32(offset+4):null;};
+    const hashOffsets=hashes=>hashes.map(hash=>{const offset=SavegameEditor._searchHash(hash);return typeof offset==='number'?offset+4:null;}).filter(offset=>offset!==null);
     for(const fixture of fixtures){
         await load(Uint8Array.from(atob(fixture.data),c=>c.charCodeAt(0)));
         const expected=fixture.name==='game_data_simple_no_extra_bag_cell.sav'?0:1;
@@ -1129,11 +1133,17 @@ async function runeChecks(fixtures, originalBase64){
         await load(Uint8Array.from(atob(fresh.data),c=>c.charCodeAt(0)));
         SavegameEditor.save();
         const baseline=tempFile._u8array.slice();
-        const allowed=keys.map(key=>SavegameEditor.Offsets[SavegameEditor.Constants.RUNES[key]]);
+        const storyBefore=storyHashes.map(readHash);
+        const allowed=keys.map(key=>SavegameEditor.Offsets[SavegameEditor.Constants.RUNES[key]]).concat(hashOffsets(menuHashes),hashOffsets([0xa439d800]),[SavegameEditor.Offsets.MOTORCYCLE]);
+        equal(readHash(0xa439d800),0xffffffff,'No rune enabled leaves the equip state untouched');
         for(const key of ['magnet','ice','camera','bombPlus','stasisPlus'])toggle(key,true);
         equal(state(),keys.map(()=>true),'Enabling upgrades also enables their base ability');
         SavegameEditor.save();
         equal(read(),keys.map(()=>1),'All seven ability flags save independently');
+        equal(menuHashes.map(readHash),menuHashes.map(()=>1),'Enabling runes marks the slate-menu, first-shrine and rune-use guides as played');
+        equal(readHash(0x943da9b1),1,'Enabling runes marks the first shrine download terminal as used');
+        equal(readHash(0xa439d800),2,'Enabling any rune equips the Sheikah Slate so the wheel is usable');
+        equal(storyHashes.map(readHash),storyBefore,'Enabling runes leaves shrine, tower and quest progress untouched');
         let unrelated=0;
         for(let i=0;i<baseline.length;i++)if(baseline[i]!==tempFile._u8array[i] && !allowed.some(start=>i>=start && i<start+4))unrelated++;
         equal(unrelated,0,'Rune edits preserve every unrelated save byte');
@@ -1143,6 +1153,11 @@ async function runeChecks(fixtures, originalBase64){
         check(!field('bombPlus').checked && !field('stasisPlus').checked,'Disabling base abilities also disables upgrades');
         SavegameEditor.save();
         equal(read(),[1,0,0,1,0,0,1],'Disabling base runes saves both flags');
+        ['magnet','ice','camera'].forEach(key=>toggle(key,false));
+        tempFile.writeU32(SavegameEditor._searchHash(0xa439d800)+4,4);
+        SavegameEditor.save();
+        equal(read(),keys.map(()=>0),'Disabling every rune saves all flags as 0');
+        equal(readHash(0xa439d800),0xffffffff,'Disabling every rune clears the equipped slate so no empty wheel appears');
         tempFile.writeU32(SavegameEditor.Offsets.RUNE_BOMB_PLUS,1);
         await load(tempFile._u8array.slice());
         check(!field('bomb').checked && field('bombPlus').checked,'Nonstandard original combinations are visible');
@@ -1150,6 +1165,33 @@ async function runeChecks(fixtures, originalBase64){
         delete SavegameEditor.Offsets.RUNE_BOMB;
         SavegameEditor._loadRunes();
         check(field('bomb').disabled && field('bombPlus').disabled,'Missing base flag disables both base and upgrade controls');
+        await load(Uint8Array.from(atob(fresh.data),c=>c.charCodeAt(0)));
+        const storyBaseline=storyHashes.map(readHash);
+        const oldAlert=MarcDialogs.alert;let alertMessage='';
+        MarcDialogs.alert=message=>{alertMessage=String(message)};
+        try{toggleAllRunes()}finally{MarcDialogs.alert=oldAlert}
+        equal(state(),keys.map(()=>true),'The unlock-all button checks every rune');
+        check(alertMessage==='','The unlock-all toggle stays silent');
+        equal(document.getElementById('button-all-runes').textContent,'全部取消','The toggle switches to 全部取消 once every rune is on');
+        SavegameEditor.save();
+        equal(read(),keys.map(()=>1),'The unlock-all button saves every rune flag');
+        equal(menuHashes.map(readHash),menuHashes.map(()=>1),'The unlock-all button marks the menu, first-shrine and rune-use guides as played');
+        equal(storyHashes.map(readHash),storyBaseline,'The unlock-all button does not mark shrine, tower or quest progress');
+        toggleAllRunes();
+        equal(state(),keys.map(()=>false),'The 全部取消 toggle clears every rune');
+        equal(document.getElementById('button-all-runes').textContent,'全部解锁','The toggle switches back to 全部解锁');
+        SavegameEditor.save();
+        equal(readHash(0xa439d800),0xffffffff,'The 全部取消 toggle clears the equipped slate on save');
+        // An older save can already have every rune enabled but no equip type; a plain save should repair it.
+        toggleAllRunes();
+        const equipRecord=SavegameEditor._searchHash(0xa439d800),terminalRecord=SavegameEditor._searchHash(0x943da9b1);
+        if(typeof equipRecord==='number' && typeof terminalRecord==='number'){
+            tempFile.writeU32(equipRecord+4,0xffffffff);
+            tempFile.writeU32(terminalRecord+4,0);
+            SavegameEditor.save();
+            equal(readHash(0xa439d800),2,'A plain save equips the Sheikah Slate when runes are already enabled');
+            equal(readHash(0x943da9b1),1,'A plain save restores the download terminal marker');
+        }
     }
     await load(original);
     return {checks,fixtures:fixtures.length};

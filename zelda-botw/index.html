@@ -275,7 +275,6 @@
             </div>
         </div>
         <h3 class="border-green">希卡之石能力</h3>
-        <p class="home-setting-detail">早期存档可能仍需在游戏中正常获得一次能力，才能打开能力快捷菜单；修改能力不会完成神庙或任务。</p>
         <div class="row row-items"><div class="seven columns"><label for="rune-magnet">磁力抓取器</label></div><div class="two columns text-right"><input id="rune-magnet" type="checkbox"/><label for="rune-magnet"> </label></div></div>
         <div class="row row-items"><div class="seven columns"><label for="rune-bomb">遥控炸弹（圆形及方形）</label></div><div class="two columns text-right"><input id="rune-bomb" type="checkbox"/><label for="rune-bomb"> </label></div></div>
         <div class="row row-items"><div class="seven columns"><label for="rune-bombPlus">遥控炸弹＋</label></div><div class="two columns text-right"><input id="rune-bombPlus" type="checkbox"/><label for="rune-bombPlus"> </label></div></div>
@@ -283,6 +282,7 @@
         <div class="row row-items"><div class="seven columns"><label for="rune-stasis">静止器</label></div><div class="two columns text-right"><input id="rune-stasis" type="checkbox"/><label for="rune-stasis"> </label></div></div>
         <div class="row row-items"><div class="seven columns"><label for="rune-stasisPlus">静止器＋</label></div><div class="two columns text-right"><input id="rune-stasisPlus" type="checkbox"/><label for="rune-stasisPlus"> </label></div></div>
         <div class="row row-items"><div class="seven columns"><label for="rune-camera">照相机</label></div><div class="two columns text-right"><input id="rune-camera" type="checkbox"/><label for="rune-camera"> </label></div></div>
+        <div class="text-center bulk-actions"><button id="button-all-runes" onclick="toggleAllRunes()">全部解锁</button></div>
         <div class="row row-items"><div class="seven columns"><label for="number-scaling-score">隐藏分</label><span class="home-setting-detail">设置总分会调整敌人击败计数；游戏依据这些计数计算敌人和装备等级。</span></div><div class="five row columns text-right"><input id="number-scaling-score" type="number" min="0" step="1" style="width:100px"/><button onclick="setScalingScore()">设置</button></div></div>
         <details id="scaling-details" class="scaling-details">
             <summary>查看并编辑隐藏分来源</summary>

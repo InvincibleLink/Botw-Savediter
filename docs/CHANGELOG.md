@@ -1190,3 +1190,179 @@ Tainted canvases may not be exported.
 - `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 通过（Switch 小端存档）。
 - 未验证：游戏内读取修改后的当前心心 / 当前耐力后的实际血条与耐力圈显示。
 
+## 2026-11-18 / R054：希卡之石能力快捷菜单
+
+### 问题
+
+- 首页勾选能力后，存档里的 `IsGet_Obj_*` 能力标记已经写入，但新存档进游戏按上键仍不弹出能力菜单；此前必须在台地神庙正常取得一次能力。
+
+### 实现
+
+- 保存时如果至少启用了一项能力（勾选状态发生变化且有任一能力为开启），同时写入快捷菜单引导标记：
+  - `IsPlayed_Demo042_0`（`0x03b2d6c7`）、`IsPlayed_Demo042_1`（`0x74b5e651`）：希卡之石菜单首次打开 / 关闭演示，标记为已播放后按上键直接打开菜单，不再尝试播放首次演示。
+  - `Guide_ShortCutItem`（`0x6d3c038f`）：上键快捷菜单引导。
+  - `FirstTips`（`0x9b6c1cfb`）：初始提示引导。
+  - `Open_FirstDungeon`（`0x1f2ca100`）：第一座神庙已进入的教学标记，正常流程里上键菜单在进入台地神庙后开放。
+- 这些是教程 / 演示标记；不会写入具体神庙的开启或完成记录（`Open_DungeonNNN` / `Clear_DungeonNNN`）、塔、任务或主线进度，`First_CDungeon`、`First_CDungeon_Riddle`、`FirstTower_Finish`、`FindDungeon_Activated` 保持原值。
+- 首页希卡能力区新增“全部解锁”按钮：一次勾选全部基础能力与升级版，并立即写入上述引导标记。仍然需要点击“保存修改”才会写入存档文件。
+- 存档缺少某个引导记录时跳过该项，不新增记录；提示中会说明跳过的数量。
+
+### 依据与限制
+
+- 能力标记本身由 `IsGet_Obj_*` 控制，实现前已确认编辑器写入位置正确；新的引导标记组合与 BOTW Randomizer“开局自带全部能力”所使用的演示 / 引导标记一致。
+- 尚未在游戏内验证修改后的存档按上键能否立即出现能力菜单；若仍不出现，则可能还有未定位的运行时条件，需要再对比“正常取得第一次能力”前后的存档。建议先备份存档再测试。
+
+### 验证
+
+- `npm test` 通过：`runes` 25 项检查，新增启用能力后五个引导标记写入 1、神庙 / 塔 / 任务标记保持不变、“全部解锁”按钮勾选全部能力并提示保存、保存后能力与引导标记均为 1。
+- `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 通过（Switch 小端存档，`runes` 25 项检查）。
+- `npm run test:desktop` 通过。
+- 未验证：游戏内按上键的实际菜单显示；已有存档若菜单仍不出现，可能需要重新勾选一次能力再保存，或使用“全部解锁”按钮。
+
+## 2026-11-20 / R055：希卡之石能力快捷菜单总开关
+
+### 问题
+
+- R054 写入的引导标记不足以让新存档按上键打开能力菜单；实际测试中仍必须进入台地神庙、在终端下载一次能力后才可用。
+
+### 对比依据
+
+- 对比 `test/save/西卡技能对比/未解锁西卡技能/game_data.sav` 与 `.../解锁磁力之力/game_data.sav`（均为 Switch 小端、1,027,216 字节，43,668 条记录），两份存档共有 20 条记录不同。
+- 两份存档的七个 `IsGet_Obj_*` 能力标记、`IsPlayed_Demo042_0/1`、`Guide_ShortCutItem`、`FirstTips`、`Open_FirstDungeon` 均为 1，说明这些不是缺失的总开关。
+- 开机可用的存档多出以下教程 / 进度标记：`First_CDungeon`（`0xd667a996`）、`First_CDungeon_Riddle`（`0x08b9060c`）、`IsPlayed_Demo003_0`（`0x8d122ba7`，石板下载演示）、`Guide_ItemUse`（`0x9007f584`，能力使用引导），以及该神庙专属的 `Enter_Dungeon038`、`Location_Dungeon038`、下载终端和入口电梯演示。
+- 神庙专属记录无法通用；入口电梯演示（`IsPlayed_Demo008_1/2`）只影响进门演出，不是菜单开关，因此都不写入。
+
+### 实现
+
+- `unlockRuneShortcut` 在原有 5 个标记基础上，追加 `First_CDungeon`、`First_CDungeon_Riddle`、`IsPlayed_Demo003_0`、`Guide_ItemUse` 共 9 个标记；勾选能力保存或点“全部解锁”时都会写入。
+- 不写具体神庙的进入 / 完成记录，也不写 `First_CDungeon_Enemy`、`First_CDungeon_Prize`、`FirstTower_Finish`、`FindDungeon_Activated` 和入口电梯演示，塔、任务与战斗教程进度不受影响。
+- 首页说明与“全部解锁”提示同步改为“快捷菜单与首次神庙引导标记”，关于页版本更新为 R055 · 2026-11-20。
+
+### 验证
+
+- `npm test` 通过：`runes` 25 项检查，9 个引导标记全部写入 1，6 个未触碰的神庙 / 塔 / 任务标记保持不变，“全部解锁”按钮同样生效。
+- `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 通过（Switch 小端存档）。
+- `npm run test:desktop` 通过。
+- 未验证：游戏内按上键的实际菜单显示。当前存档已经是“能力齐全但菜单不开”的状态，建议直接用“全部解锁”后保存再进游戏确认；若仍不出现，需要再提供一份“进入神庙但尚未使用终端”的存档，以区分 `First_CDungeon` 与 `First_CDungeon_Riddle` / `Demo003_0` 各自的作用。
+
+## 2026-12-05 / R062：西卡技能解锁需要装备希卡之石
+
+### 原始问题
+
+- R061 之后，用 `20261205-4-Master-点亮初始之塔但未开-解锁全部西卡技能` 存档仍然无法用十字上键 / L 调出西卡技能。
+
+### 原因
+
+- 继续对比 `20261205-3`（可用）与 `20261205-4`（锁定）：
+  - 两者 R061 的 10 个标记（9 个引导 + 下载终端）都已为 1；
+  - 唯一剩下的游戏状态差异是 `PlayerEquipItemType`（0xa439d800）：可用存档为 `2`（装备希卡之石 / 符文），锁定存档为 `0xffffffff`（没有装备任何物品）。
+  - 对照 `20261205-2`（锁定，同样 `0xffffffff`）与正常中后期 `test/save/6`（`0`，可用），可确认“没有装备物品”时游戏不会打开符文菜单，而装备了任意有效类型（武器或希卡之石）时正常。
+- 结论：除了 9 个引导标记与下载终端标记外，游戏还要求 `PlayerEquipItemType` 不是 `0xffffffff`。第一个符文下载后会把它设为 `2`。
+
+### 实现
+
+- `unlockRuneShortcut` 在写入 10 个标记后，如果 `PlayerEquipItemType` 仍是 `0xffffffff`，则写入 `2`（装备希卡之石 / 符文）；已有有效装备类型（如武器）的存档保持不变，不会抢占玩家当前装备。
+- `_saveRunes` 改为只要至少有技能被勾选就调用 `unlockRuneShortcut`：旧存档里技能本来就已勾选时，直接点“保存修改”也会补上终端标记和装备类型，不必先切换勾选。
+- 新增两份对照存档供游戏内验证：
+  - `test/save/20261205-5-测试-西卡技能-装备类型2.sav`
+  - `test/save/20261205-5-测试-西卡技能-装备类型4.sav`
+  两者都以锁定存档 `20261205-4` 为底，仅修改 `PlayerEquipItemType`。
+- 关于页版本更新为 R062 · 2026-12-05。
+
+### 涉及文件
+
+- `zelda-botw/js/zelda-botw.js`
+- `zelda-botw/index.html`
+- `test/editor-regression.cjs`
+
+### 验证
+
+- `runes` 检查增至 29 项：启用技能后 `PlayerEquipItemType` 从 `0xffffffff` 写为 `2`；已有技能勾选但缺少装备类型的存档，直接保存也会补写终端标记与装备类型；其余存档字节不变。
+- `npm test`、`BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`、`npm run test:desktop` 通过。
+- 游戏内验证（用户确认）：两份对照存档（`PlayerEquipItemType` 分别为 `2` 和 `4`）都能正常用十字上键 / L 打开西卡技能，说明该字段只要不是 `0xffffffff` 即可，编辑器的 `2` 有效。
+
+## 2026-12-05 / R063：按是否开启任意技能决定希卡之石装备状态
+
+### 原始问题
+
+- R062 之后，如果只勾选了部分希卡技能，保存后会装备希卡之石，游戏里西卡技能轮盘可能出现一个空的技能框。
+- 需求确认：**只要任意开启一个西卡技能，就应该写入解锁状态；如果全部没有开启，就不要写入**。
+
+### 实现
+
+- 新增 `_anyRuneEnabled()`：7 个符文或摩托车任意一个勾选即返回 `true`。
+- `_saveRunes` 在任意技能已勾选时调用 `unlockRuneShortcut`：写入 9 个引导标记、下载终端标记，并在 `PlayerEquipItemType` 为 `0xffffffff` 时写为 `2`，让轮盘可用。
+- 全部技能都未勾选时不写入装备状态，避免出现空的技能框；9 个引导 / 终端标记也不会写入。
+- “全部解锁”按钮恢复为只勾选符文能力，不再自动勾选摩托车。
+- 关于页版本更新为 R063 · 2026-12-05。
+
+### 涉及文件
+
+- `zelda-botw/js/zelda-botw.js`
+- `zelda-botw/index.html`
+- `test/editor-regression.cjs`
+
+### 验证
+
+- `runes` 检查 30 项：全部技能未开启时保存，`PlayerEquipItemType` 保持 `0xffffffff`；任意勾选一个符文后保存，写为 `2`，并写入 9 个引导 / 终端标记。
+- `npm test`、`BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`、`npm run test:desktop` 通过。
+- 待游戏内验证：部分技能勾选的存档轮盘可正常打开且无空框；全部未开启时不出现空框。
+
+## 2026-12-05 / R064：未开启任何技能时清除希卡之石装备状态
+
+### 原始问题
+
+- `test/save/20261205-5-...-未解锁任何西卡技能`：一个技能都没开，十字上键仍能打开空的西卡技能格，L 键还能释放冰冻技能。
+
+### 原因
+
+- 该存档的 `PlayerEquipItemType = 4`（游戏里按过十字上键 / L 后留下的“已装备符文”状态），而 7 个符文标记都是 0。游戏在载入时只看这个装备字段，于是仍然打开轮盘（空格）并允许 L 释放上一次选中的冰符文。
+- 之前的编辑器在“全部技能未勾选”时只是不写入装备状态，并没有清除旧的 `PlayerEquipItemType`，所以残留的 `4` 一直存在。
+
+### 实现
+
+- `_saveRunes`：当 7 个符文和摩托车都没有勾选时，把 `PlayerEquipItemType` 写回 `0xffffffff`（未装备任何物品），清除残留的符文装备状态；全部未开启时也不再写入 9 个引导 / 终端标记（保持 `unlockRuneShortcut` 只在任意技能开启时调用）。
+- 只要任意一个技能开启，仍按 R063 的逻辑写入标记并装备希卡之石。
+- 关于页版本更新为 R064 · 2026-12-05。
+
+### 涉及文件
+
+- `zelda-botw/js/zelda-botw.js`
+- `zelda-botw/index.html`
+- `test/editor-regression.cjs`
+
+### 验证
+
+- `runes` 检查增至 32 项：全部技能取消勾选后保存，`PlayerEquipItemType` 从 `4` 写回 `0xffffffff`，7 个符文标记为 0；任意开启技能后仍写为 `2`。
+- 用锁定存档 `20261205-5` 在编辑器里直接保存，`PlayerEquipItemType` 由 `4` 变为 `0xffffffff`。
+- `npm test`、`BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`、`npm run test:desktop` 通过。
+- 待游戏内验证：保存后的存档按十字上键不再打开空轮盘，L 不再释放冰符文。测试前先备份原存档。
+
+## 2026-12-05 / R065：全部解锁改为静默切换，移除啰嗦文案
+
+### 需求
+
+- 去掉“全部解锁”后面那坨啰嗦的说明与弹窗；正式应用不需要过多中间提示，后续严禁再加这类提示。
+- “全部解锁”应能对应“全部取消”（同一按钮切换），但摩托车是独立项，不应算进“全部”。
+
+### 实现
+
+- 删除希卡之石能力标题下的整段说明文字，以及“全部解锁”行的说明文案；该行改为居中的按钮。
+- `unlockAllRunes` 改为 `toggleAllRunes`：全部勾选时按钮显示“全部取消”，点击后清空 7 个符文；否则显示“全部解锁”，点击后勾选全部符文。摩托车保持独立，不参与切换。
+- 按钮文案由 `updateAllRunesButton` 在载入技能、手动勾选、切换全部时同步更新。
+- 移除“全部解锁”的弹窗提示，操作保持静默；保存时按 R063/R064 逻辑写入或清除状态。
+- 新增项目规则 `.claude/CLAUDE.md`：禁止在界面添加冗长说明、中间提示或操作后弹窗，批量操作保持静默且作用范围必须与标签一致。
+- 关于页版本更新为 R065 · 2026-12-05。
+
+### 涉及文件
+
+- `zelda-botw/js/zelda-botw.js`
+- `zelda-botw/index.html`
+- `test/editor-regression.cjs`
+- `.claude/CLAUDE.md`
+
+### 验证
+
+- `runes` 检查增至 36 项：点击“全部解锁”后 7 个符文全部勾选、按钮变为“全部取消”、不弹任何提示；再次点击清空全部并变回“全部解锁”，保存后装备状态清为 `0xffffffff`；摩托车不受切换影响。
+- `npm test`、`BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`、`npm run test:desktop` 通过。
+- 人工截图确认希卡之石能力区域只剩标题、勾选项和居中的切换按钮。

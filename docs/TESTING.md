@@ -401,3 +401,65 @@ git diff --check
 - 使用 Wii U 示例存档与 `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`（Switch 小端）各跑一次，均通过。
 - 待游戏内验证：修改后的当前心心 / 耐力在血条和耐力圈上的显示。
 
+### R054 希卡之石能力快捷菜单
+
+- `npm test` 的 `runes` 检查追加：
+  - 在新存档中启用能力并保存后，`IsPlayed_Demo042_0`、`IsPlayed_Demo042_1`、`Guide_ShortCutItem`、`FirstTips`、`Open_FirstDungeon` 均写入 1。
+  - 同一次保存前后，`First_CDungeon`、`First_CDungeon_Riddle`、`FirstTower_Finish`、`FindDungeon_Activated` 保持不变。
+  - 调用“全部解锁”按钮后七项能力全部勾选，提示包含“保存修改”；保存后七项能力标记和五个引导标记均为 1，故事进度标记不变。
+- 使用 Wii U 示例存档与 `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`（Switch 小端）各跑一次，均通过。
+- 待游戏内验证：新存档按上键是否直接出现能力菜单；若仍不出现，记录是否已经进入过任意神庙，并对比正常取得第一次能力前后的存档标记。测试前先备份原存档。
+
+### R055 希卡之石能力快捷菜单总开关
+
+- 用 `test/save/西卡技能对比` 的两份存档（未解锁西卡技能 / 解锁磁力之力）做逐记录对比，确认 R054 写入的标记在两边都是 1，菜单仍不可用；R055 起改写入 9 个标记（R054 的 5 个 + `First_CDungeon`、`First_CDungeon_Riddle`、`IsPlayed_Demo003_0`、`Guide_ItemUse`）。
+- `npm test` 的 `runes` 检查追加：
+  - 在新存档中启用能力并保存后，9 个引导标记均写入 1。
+  - 同一次保存前后，`First_CDungeon_Enemy`、`First_CDungeon_Prize`、`IsPlayed_Demo008_1`、`IsPlayed_Demo008_2`、`FirstTower_Finish`、`FindDungeon_Activated` 保持不变。
+  - 调用“全部解锁”按钮后七项能力全部勾选，提示包含“保存修改”；保存后七项能力标记和 9 个引导标记均为 1，上述 6 个未触碰标记不变。
+- 使用 Wii U 示例存档与 `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`（Switch 小端）各跑一次，均通过；`npm run test:desktop` 通过。
+- 待游戏内验证：用“全部解锁”保存后的新存档按上键是否直接出现能力菜单；若仍不出现，需要一份“已进入神庙但尚未使用终端”的存档，用来区分 `First_CDungeon` 与 `First_CDungeon_Riddle` / `IsPlayed_Demo003_0`。测试前先备份原存档。
+
+### R062 西卡技能解锁需要装备希卡之石
+
+- 对比 `20261205-3`（可用）与 `20261205-4`（锁定）：10 个标记都为 1，唯一差异是 `PlayerEquipItemType`（`2` vs `0xffffffff`）；锁定存档 `20261205-2` 同样是 `0xffffffff`，正常中后期 `test/save/6` 为 `0` 且可用。
+- 自动检查（`npm test` 的 `runes` 检查，29 项）：
+  - 启用技能保存后，`PlayerEquipItemType` 从 `0xffffffff` 写为 `2`（装备希卡之石）。
+  - 已有技能勾选但缺少终端 / 装备类型的存档，直接点“保存修改”也会补写；已有有效装备类型的存档保持不变；写入仍不影响神庙、塔、任务进度。
+- `npm test` 与 `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 均通过；`locations` 54 项、`modifierBadges` 33 项保持不变。
+- `npm run test:desktop` 通过。
+- 手动对照存档：`test/save/20261205-5-测试-西卡技能-装备类型2.sav`、`...-装备类型4.sav`（仅修改 `PlayerEquipItemType`）。
+- 游戏内验证（用户确认）：两份对照存档都能用十字上键 / L 打开西卡技能，说明 `PlayerEquipItemType` 只要不是 `0xffffffff` 即可，编辑器写入的 `2` 有效。
+
+### R063 按是否开启任意技能决定希卡之石装备状态
+
+- 自动检查（`npm test` 的 `runes` 检查，30 项）：
+  - 全部技能未开启时保存，`PlayerEquipItemType` 保持 `0xffffffff`（不装备希卡之石，避免空技能框）。
+  - 任意勾选一个符文（升级项会同时勾选其基础项）后保存，`PlayerEquipItemType` 写为 `2`。
+  - “全部解锁”按钮只勾选符文能力，不再自动勾选摩托车；保存后装备状态正确。
+  - 9 个引导标记与下载终端标记写入 1，且不改变神庙、塔、任务进度。
+- `npm test` 与 `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 均通过；`locations` 54 项、`modifierBadges` 33 项保持不变。
+- `npm run test:desktop` 通过。
+- 待游戏内验证：部分技能勾选的存档轮盘可正常打开且无空框；全部未开启时不出现空框。测试前先备份原存档。
+
+### R064 未开启任何技能时清除希卡之石装备状态
+
+- 现象：存档 `20261205-5` 的 7 个符文标记均为 0，但 `PlayerEquipItemType = 4`，游戏仍打开空轮盘并可用 L 释放冰符文。
+- 自动检查（`npm test` 的 `runes` 检查，32 项）：
+  - 全部技能取消勾选后保存，`PlayerEquipItemType` 从 `4` 写回 `0xffffffff`，7 个符文标记为 0。
+  - 任意开启一个技能后保存，仍写为 `2` 并写入 9 个引导 / 终端标记。
+- 手动验证：用 `20261205-5` 在编辑器里直接保存，`PlayerEquipItemType` 由 `4` 变为 `0xffffffff`。
+- `npm test` 与 `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 均通过；`locations` 54 项、`modifierBadges` 33 项保持不变。
+- `npm run test:desktop` 通过。
+- 待游戏内验证：保存后的存档按十字上键不再打开空轮盘，L 不再释放冰符文。测试前先备份原存档。
+
+### R065 全部解锁改为静默切换，移除啰嗦文案
+
+- 自动检查（`npm test` 的 `runes` 检查，36 项）：
+  - 点击“全部解锁”后 7 个符文全部勾选，按钮文案变为“全部取消”，且不弹任何提示（`MarcDialogs.alert` 未被调用）。
+  - 再次点击“全部取消”后 7 个符文全部清空，按钮变回“全部解锁”，保存后 `PlayerEquipItemType` 写回 `0xffffffff`。
+  - 摩托车勾选状态不受切换影响。
+- `npm test` 与 `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 均通过；`locations` 54 项、`modifierBadges` 33 项保持不变。
+- `npm run test:desktop` 通过。
+- 人工截图：希卡之石能力区域只剩标题、勾选项和居中的切换按钮，说明段落与弹窗均已移除。
+- 项目规则已写入 `.claude/CLAUDE.md`：禁止添加冗长说明 / 中间提示 / 操作后弹窗，批量操作保持静默且作用范围与标签一致。

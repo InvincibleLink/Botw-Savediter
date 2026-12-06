@@ -523,6 +523,7 @@ SavegameEditor={
 		[['bomb','bombPlus'],['stasis','stasisPlus']].forEach(function(pair){
 			if(document.getElementById('rune-'+pair[0]).disabled)document.getElementById('rune-'+pair[1]).disabled=true;
 		});
+		updateAllRunesButton();
 	},
 	_changeRune:function(rune){
 		var field=document.getElementById('rune-'+rune);
@@ -532,16 +533,84 @@ SavegameEditor={
 		var other=bases[rune] && field.checked ? document.getElementById('rune-'+bases[rune]) :
 			upgrades[rune] && !field.checked ? document.getElementById('rune-'+upgrades[rune]) : null;
 		if(other && !other.disabled && other.checked!==field.checked){other.checked=field.checked;other.dataset.dirty='1';}
+		updateAllRunesButton();
 	},
 	_saveRunes:function(){
 		var self=this;
 		Object.keys(this.Constants.RUNES).forEach(function(rune){
 			var field=document.getElementById('rune-'+rune);
-			if(!field.disabled && field.dataset.dirty==='1'){
+			if(field.disabled)return;
+			if(field.dataset.dirty==='1'){
 				tempFile.writeU32(self.Offsets[self.Constants.RUNES[rune]],field.checked?1:0);
 				field.dataset.dirty='0';
 			}
 		});
+		/* Keep the menu markers in sync even when the runes were already enabled
+		   in an older save, so a plain save repairs the locked menu state too. */
+		if(this._anyRuneEnabled()){
+			this.unlockRuneShortcut();
+		}else{
+			/* No rune enabled: make sure the slate is not left equipped. A stale
+			   PlayerEquipItemType (for example 4 from pressing up/L in game)
+			   would otherwise open an empty rune wheel. */
+			var equipOffset=this._hashOffsetMap()[0xa439d800];
+			if(typeof equipOffset==='number' && tempFile.readU32(equipOffset)!==0xffffffff)
+				tempFile.writeU32(equipOffset,0xffffffff);
+		}
+	},
+	_anyRuneEnabled:function(){
+		var keys=Object.keys(this.Constants.RUNES);
+		for(var i=0;i<keys.length;i++){
+			var field=document.getElementById('rune-'+keys[i]);
+			if(field && !field.disabled && field.checked)return true;
+		}
+		var motorcycle=document.getElementById('checkbox-motorcycle');
+		return !!motorcycle && !motorcycle.disabled && motorcycle.checked;
+	},
+	unlockRuneShortcut:function(){
+		/* On a fresh save the up-button rune menu stays locked until the first
+		   shrine terminal downloads a rune. Comparing two otherwise identical
+		   saves (before/after the first rune) shows the tutorial markers below
+		   are what the game records at that moment:
+		     IsPlayed_Demo042_0/1        slate menu first open/close demo
+		     Guide_ShortCutItem          up-button shortcut guide
+		     FirstTips                   opening tips
+		     Open_FirstDungeon           first shrine intro
+		     First_CDungeon              first shrine visit
+		     First_CDungeon_Riddle       first shrine terminal (rune download)
+		     IsPlayed_Demo003_0          Sheikah Slate download demo
+		     Guide_ItemUse               rune-use guide
+		     CDungeon_DgnObj_..._DownloadTerminal_A_01_2308174590
+		                                 first shrine terminal (rune downloaded)
+		   Marking them played makes the menu usable without entering a shrine.
+		   The terminal flag alone is still not enough: a save with all nine
+		   tutorial markers and the terminal flag but with no item equipped
+		   (PlayerEquipItemType = 0xffffffff) keeps the rune menu and L button
+		   locked. The working save right after the first rune has
+		   PlayerEquipItemType = 2 (Sheikah Slate/rune equipped), so the editor
+		   writes that value whenever at least one rune ability is enabled. With
+		   every rune disabled the equip state is left untouched, otherwise the
+		   wheel would show a blank slot.
+		   None of them completes a shrine or advances tower/quest progress. */
+		var hashes=[0x03b2d6c7,0x74b5e651,0x6d3c038f,0x9b6c1cfb,0x1f2ca100,
+			0xd667a996,0x08b9060c,0x8d122ba7,0x9007f584,0x943da9b1];
+		var offsets=this._hashOffsetMap();
+		var result={present:0,changed:0};
+		for(var i=0;i<hashes.length;i++){
+			var offset=offsets[hashes[i]];
+			if(typeof offset!=='number')continue;
+			result.present++;
+			if(tempFile.readU32(offset)!==1){
+				tempFile.writeU32(offset,1);
+				result.changed++;
+			}
+		}
+		var equipOffset=offsets[0xa439d800];
+		if(typeof equipOffset==='number' && tempFile.readU32(equipOffset)===0xffffffff){
+			tempFile.writeU32(equipOffset,2);
+			result.changed++;
+		}
+		return result;
 	},
 	_getEquipmentCount:function(category, exceptIndex){
 		var count=0;
@@ -2651,6 +2720,30 @@ function setBooleans(hashTable, counterElement){
 	if(counterElement)
 		setValue(counterElement, parseInt(getValue(counterElement))+counter);
 	return counter;
+}
+
+function updateAllRunesButton(){
+	var button=document.getElementById('button-all-runes');
+	if(!button)return;
+	var all=Object.keys(SavegameEditor.Constants.RUNES).every(function(rune){
+		var field=document.getElementById('rune-'+rune);
+		return !field || field.disabled || field.checked;
+	});
+	button.textContent=all?'全部取消':'全部解锁';
+}
+function toggleAllRunes(){
+	var keys=Object.keys(SavegameEditor.Constants.RUNES);
+	var all=keys.every(function(rune){
+		var field=document.getElementById('rune-'+rune);
+		return !field || field.disabled || field.checked;
+	});
+	keys.forEach(function(rune){
+		var field=document.getElementById('rune-'+rune);
+		if(!field || field.disabled)return;
+		field.checked=!all;
+		field.dataset.dirty='1';
+	});
+	updateAllRunesButton();
 }
 
 function unlockKoroks(){
