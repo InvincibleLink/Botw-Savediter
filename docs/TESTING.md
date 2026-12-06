@@ -449,6 +449,40 @@ git diff --check
 - 人工截图：1400px 下对比首页、武器、高塔、神庙、地图；390px 下确认高塔 / 神庙行换行后开关仍完整显示。
 - 未验证：游戏内显示（本次只改界面样式）。
 
+### R058 删除物品后修饰词条与攻击力数值错位
+
+- 自动检查（`npm test` 的 `modifierBadges` 检查，33 项，武器 / 弓箭 / 盾牌各 11 项）：
+  - 对武器、弓箭、盾牌分别取前两件装备：给第二件选中“攻击力上升 ★ / 攻击力强化 ★ / 提升防御 ★”并把修饰值设为 7，确认徽标显示“基础 + 7”。
+  - 删除它前面的一件同类装备：确认该装备下移到新索引，修饰词条下拉框显示的是它自己槽位的修饰码，修饰值仍为 7，徽标仍为该装备自己的数值。
+  - 把修饰值改为 20，徽标立即变为“基础 + 20”；保存后修饰值写入新索引的槽位，保存重开后徽标仍为 +20。
+  - 重开存档后再次把数值改为 12，徽标同步变为 +12。
+- 负向验证：临时移除修复（回调仍用旧索引、删除后不刷新行）时，同一检查报 `Editing the shifted row updates its own attack badge: 攻击 52`，与用户反馈一致；恢复修复后通过。
+- `npm test` 与 `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 均通过；`locations` 54 项、`reorder` 59 项继续通过，说明删除仍保留其余行节点且排序不受影响。
+- `npm run test:desktop` 通过。
+- 未验证：游戏内攻击力显示（本次只改编辑器界面与已有存档字段的对应关系）。
+
+### R059 料理增加复制功能
+
+- 自动检查（`npm test`）：
+  - “Copy control scope”要求武器、弓箭、盾牌、料理行都带“复制”按钮，其它类别没有。
+  - 复制用例新增料理：复制一道已有料理后，新增项的名称、数量和食材配方（`_readCookingSlot` 的健康 / 效果 / 食材数组）与原菜完全一致，新行渲染出食材图标；`copied` 计数 12、`afterReopen` 312。
+  - 保存后重新导入，所有物品（含料理配方）与导出前一致，说明复制出的菜品落到正确的料理槽位。
+- `npm test` 与 `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 均通过；`foodPresets` 273 项、`locations` 54 项、`modifierBadges` 33 项保持不变。
+- `npm run test:desktop` 通过。
+- 人工截图：1400px 下料理行显示“复制”“删除”两个按钮且不被裁切；1024 / 720 / 480 宽度下列表横向滚动规则不变。
+- 未验证：游戏内食用复制出的料理（只验证了存档字段与界面）。
+
+### R060 复制物品插入到被复制项后面
+
+- 自动检查（`npm test`）：
+  - `copyAndCompare` 断言复制后副本位于 `i+1`，其后所有物品的全局索引 +1，名称、数量、装备标记、修饰词条与料理配方仍跟随各自物品；原“复制到末尾”的断言已删除。
+  - 复制位置覆盖武器、弓箭、盾牌、箭矢、料理；`modifierCompatibilityChecks` 与 `durabilityChecks` 改为在 `source.i+1` 校验未知修饰码、修饰值、原始耐久度。
+  - 保存重开后所有物品与配方保持一致（`afterReopen` 312）。
+- `npm test` 与 `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 均通过；`modifierBadges` 33 项、`locations` 54 项、`foodPresets` 273 项保持不变。
+- `npm run test:desktop` 通过。
+- 人工确认：复制料理 #271 后副本显示在 #272，食材图标与效果文字一致。
+- 未验证：游戏内食用复制出的料理（只验证了存档字段与界面）。
+
 ### R062 西卡技能解锁需要装备希卡之石
 
 - 对比 `20261205-3`（可用）与 `20261205-4`（锁定）：10 个标记都为 1，唯一差异是 `PlayerEquipItemType`（`2` vs `0xffffffff`）；锁定存档 `20261205-2` 同样是 `0xffffffff`，正常中后期 `test/save/6` 为 `0` 且可用。

@@ -114,7 +114,7 @@ SavegameEditor={
 		STRING_SIZE:0x20,
 		STRING64_SIZE:0x80,
 		DELETABLE_CATEGORIES:['weapons','bows','shields','clothes','materials','food','other'],
-		COPYABLE_CATEGORIES:['weapons','bows','shields'],
+		COPYABLE_CATEGORIES:['weapons','bows','shields','food'],
 		ARROW_IDS:['NormalArrow','FireArrow','IceArrow','ElectricArrow','BombArrow_A','AncientArrow'],
 		POUCH_LIMITS:{weapons:{min:8,max:20,offset:'POUCH_WEAPONS',label:'武器'},bows:{min:5,max:13,offset:'POUCH_BOWS',label:'弓'},shields:{min:4,max:20,offset:'POUCH_SHIELDS',label:'盾牌'}},
 		RUNES:{magnet:'RUNE_MAGNET',bomb:'RUNE_BOMB',bombPlus:'RUNE_BOMB_PLUS',ice:'RUNE_ICE',stasis:'RUNE_STASIS',stasisPlus:'RUNE_STASIS_PLUS',camera:'RUNE_CAMERA'},
@@ -220,6 +220,11 @@ SavegameEditor={
 			.children[1] // span with the item number 跨度与项目编号
 			.innerHTML;
 		return rawItemNumber.match(/#([0-9]*)/)[1];
+	},
+	/* Row handlers must read the index from the row itself: deleting an item shifts every row below it. */
+	_itemIndexFromElement: function(element, fallback){
+		var row = element && element.closest ? element.closest('.row-items[data-item-index]') : null;
+		return row ? Number(row.dataset.itemIndex) : Number(fallback);
 	},
 	_getItemNameFromDoc: function(itemNumber){
 		var element = document.getElementById("item-name"+itemNumber);
@@ -1281,11 +1286,11 @@ SavegameEditor={
 		additional.innerHTML='';
 		var modifierSelect=select('modifier-'+category+'-'+i, this._getModifierOptions(category, modifier));
 		modifierSelect.value=modifier;
-		modifierSelect.addEventListener('change', function(){SavegameEditor._updateMasterSwordPreview()}, false);
+		modifierSelect.addEventListener('change', function(){SavegameEditor._updateItemPower(SavegameEditor._itemIndexFromElement(this,i));SavegameEditor._updateMasterSwordPreview()}, false);
 		additional.appendChild(modifierSelect);
 		var modifierInput=inputNumber('modifier-'+category+'-value-'+i, 0, 0xffffffff, modifierValue);
-		modifierInput.addEventListener('input', function(){SavegameEditor._updateMasterSwordPreview()}, false);
-		modifierInput.addEventListener('change', function(){SavegameEditor._updateMasterSwordPreview()}, false);
+		modifierInput.addEventListener('input', function(){SavegameEditor._updateItemPower(SavegameEditor._itemIndexFromElement(this,i));SavegameEditor._updateMasterSwordPreview()}, false);
+		modifierInput.addEventListener('change', function(){SavegameEditor._updateItemPower(SavegameEditor._itemIndexFromElement(this,i));SavegameEditor._updateMasterSwordPreview()}, false);
 		additional.appendChild(modifierInput);
 		if(category==='shields'){
 			var factorLabel=document.createElement('label');
@@ -1444,6 +1449,27 @@ SavegameEditor={
 			materialSelect.setAttribute('aria-label', '修改材料类型 #'+i);
 		}
 		this._updateItemDeleteButton(i, itemRow);
+	},
+	/* Deleting an item shifts the modifier and cooking arrays too, so the remaining
+	   rows have to re-read their own modifier cell, badge and ingredients. */
+	_refreshShiftedRows:function(rows){
+		for(var j=0; j<rows.length; j++){
+			var row=rows[j];
+			if(!row.isConnected)
+				continue;
+			var index=Number(row.dataset.itemIndex);
+			var itemId=this._loadItemName(index);
+			if(!itemId)
+				continue;
+			this._updateItemDeleteButton(index, row);
+			this._updateItemPower(index, row);
+			if(this._isEquipment(itemId)){
+				row.children[2].innerHTML='';
+				this._appendItemModifiers(index);
+			}else if(this._getItemCategory(itemId)==='food'){
+				this._renderFoodIngredients(index, row);
+			}
+		}
 	},
 	_getItemCount:function(){
 		return document.querySelectorAll('.item-number').length;
@@ -1712,6 +1738,7 @@ SavegameEditor={
 			if(oldIndex>i)
 				this._reindexItemRow(rows[j], oldIndex-1);
 		}
+		this._refreshShiftedRows(rows);
 		if(category==='materials')
 			this._refreshMaterialSelectors();
 		this._updateBulkButtons();
@@ -1729,36 +1756,80 @@ SavegameEditor={
 		var category=this._getItemCategory(itemId);
 		if(this.Constants.COPYABLE_CATEGORIES.indexOf(category)===-1 || !document.getElementById('icon'+i))
 			return;
-		var nextIndex=document.querySelectorAll('.item-number').length;
-		if(nextIndex>=this.Constants.MAX_ITEMS){
+		var count=document.querySelectorAll('.item-number').length;
+		if(count>=this.Constants.MAX_ITEMS){
 			MarcDialogs.alert('物品栏已满，请先删除一个物品。');
 			return;
 		}
 		var isEquipment=this._isEquipment(itemId);
-		var modifierIndex=this._getItemModifierIndex(nextIndex, category);
 		if(isEquipment && !this._canAddEquipment(itemId)){
 			MarcDialogs.alert('该类别的装备栏已满，请先删除一件装备。');
 			return;
 		}
+		var isFood=category==='food';
+		var sourceFoodIndex=isFood?this._getFoodItemIndex(i):0;
+		if(isFood && this._getCookingArrays().some(function(data){
+			return SavegameEditor._getArrayRecordCount(data.offset)<(sourceFoodIndex+2)*data.records;
+		})){
+			MarcDialogs.alert('料理栏已满或当前存档缺少料理数据。');
+			return;
+		}
 
-		/* Copy current edits, then append a new global slot just like adding an item. */
+		/* Insert the duplicate directly after the source item and shift everything after it. */
+		var newIndex=i+1;
+		var scrollX=window.scrollX,scrollY=window.scrollY;
 		this.save();
-		this._writeItemName(nextIndex, itemId);
-		tempFile.writeU32(this._getItemQuantityOffset(nextIndex), tempFile.readU32(this._getItemQuantityOffset(i)));
+		var valueOffsets=[this.Offsets.ITEMS_QUANTITY,this.Offsets.ITEMS_EQUIPPED];
+		for(var j=count-1; j>=newIndex; j--){
+			this._writeItemName(j+1, this._loadItemName(j));
+			for(var v=0; v<valueOffsets.length; v++){
+				if(typeof valueOffsets[v]==='number')
+					tempFile.writeU32(valueOffsets[v]+(j+1)*8, tempFile.readU32(valueOffsets[v]+j*8));
+			}
+		}
+		this._writeItemName(newIndex, itemId);
+		tempFile.writeU32(this._getItemQuantityOffset(newIndex), tempFile.readU32(this._getItemQuantityOffset(i)));
 		if(typeof this.Offsets.ITEMS_EQUIPPED==='number')
-			tempFile.writeU32(this.Offsets.ITEMS_EQUIPPED+nextIndex*8, 0);
+			tempFile.writeU32(this.Offsets.ITEMS_EQUIPPED+newIndex*8, 0);
 		if(isEquipment){
 			var sourceModifierIndex=this._getItemModifierIndex(i, category);
+			var capacity=this._getModifierCapacity(category);
 			var offsets=[this._getModifierOffset1(category),this._getModifierOffset2(category)];
 			for(var m=0; m<offsets.length; m++)
-				tempFile.writeU32(offsets[m]+modifierIndex*8, tempFile.readU32(offsets[m]+sourceModifierIndex*8));
+				for(var k=capacity-2; k>=sourceModifierIndex; k--)
+					tempFile.writeU32(offsets[m]+(k+1)*8, tempFile.readU32(offsets[m]+k*8));
 		}
-		var itemRow=this._createItemRow(nextIndex, category);
-		document.getElementById('container-'+category).appendChild(itemRow);
-		this._appendItemModifiers(nextIndex);
+		if(isFood){
+			var arrays=this._getCookingArrays();
+			for(var a=0; a<arrays.length; a++){
+				var data=arrays[a];
+				var slots=Math.floor(this._getArrayRecordCount(data.offset)/data.records);
+				for(var slot=slots-2; slot>=sourceFoodIndex; slot--)
+					for(var r=0; r<data.records; r++)
+						tempFile.writeU32(data.offset+((slot+1)*data.records+r)*8, tempFile.readU32(data.offset+(slot*data.records+r)*8));
+			}
+		}
+		/* Rebuild the rows around the insertion point so shifted modifier and cooking records follow their items. */
+		var sourceRow=this._getRowFromItemNumber(i);
+		var rows=Array.from(document.querySelectorAll('.row-items[data-item-index]')).sort(function(a,b){return Number(a.dataset.itemIndex)-Number(b.dataset.itemIndex)});
+		var shiftedRows=[];
+		for(var r=0; r<rows.length; r++){
+			var oldIndex=Number(rows[r].dataset.itemIndex);
+			if(oldIndex>i){
+				this._reindexItemRow(rows[r], oldIndex+1);
+				shiftedRows.push(rows[r]);
+			}
+		}
+		var newRow=this._createItemRow(newIndex, category);
+		sourceRow.insertAdjacentElement('afterend', newRow);
+		this._appendItemModifiers(newIndex);
+		this._refreshShiftedRows(shiftedRows);
+		this._refreshMaterialSelectors();
+		this._updateBulkButtons();
 		this._updatePouchControls();
 		this._updateMasterSwordPreview();
-		itemRow.scrollIntoView({block:'nearest', behavior:'smooth'});
+		window.scrollTo(scrollX, scrollY);
+		newRow.scrollIntoView({block:'nearest', behavior:'smooth'});
 	},
 
 	_getNewItemQuantity:function(index,category,itemId){

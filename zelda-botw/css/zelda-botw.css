@@ -1724,11 +1724,11 @@ span.tips {
 
 #tab-food .row-items, #tab-food .item-list-header {
     display: grid;
-    grid-template-columns: 64px minmax(150px, 1fr) 196px 120px 64px;
+    grid-template-columns: 64px minmax(150px, 1fr) 196px 120px 136px;
     align-items: center;
     gap: 12px;
     padding: 10px;
-    min-width: 662px;
+    min-width: 734px;
     box-sizing: border-box;
 }
 

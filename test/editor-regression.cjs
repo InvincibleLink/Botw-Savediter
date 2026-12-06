@@ -1630,10 +1630,10 @@ async function modifierCompatibilityChecks(base64){
         showTab(category);
         SavegameEditor.removeItem(entries(category).at(-1).i);
         const source=entries(category)[1];
-        const count=document.querySelectorAll('.item-number').length;
         SavegameEditor.copyItem(source.i);
-        equal(Number(selector(category,count).value),codes[category],'Copying preserves the selected unknown modifier');
-        equal(Number(document.getElementById('number-modifier-'+category+'-value-'+count).value),77771,'Copying preserves its modifier value');
+        const copyIndex=source.i+1;
+        equal(Number(selector(category,copyIndex).value),codes[category],'Copying preserves the selected unknown modifier');
+        equal(Number(document.getElementById('number-modifier-'+category+'-value-'+copyIndex).value),77771,'Copying preserves its modifier value');
         // Keep discovered values available even when every source row changes.
         entries(category).forEach(item=>selector(category,item.i).value='0');
         SavegameEditor.removeItem(entries(category).at(-1).i);
@@ -1705,6 +1705,7 @@ async function browserChecks(base64, isUserMaterialFixture){
     await importBytes(Uint8Array.from(atob(base64),c => c.charCodeAt(0)));
     const initialCount = allItems().length;
     const categories = ['weapons','bows','shields'];
+    const copyableCategories = [...categories,'food'];
     const deletableCategories = [...categories,'clothes','materials','food'];
     const materialCatalog=BOTW_Data.Translations.find(group => group.id==='materials').items;
     const materialLabel=id => materialCatalog[id].replace(/ x0$/,'');
@@ -1855,7 +1856,7 @@ async function browserChecks(base64, isUserMaterialFixture){
         const category = SavegameEditor._getItemCategory(item.id);
         const row = SavegameEditor._getRowFromItemNumber(item.i);
         equal(!!row.querySelector('.item-delete'),deletableCategories.includes(category) || category==='other','Delete control scope');
-        equal(!!row.querySelector('.item-copy'),categories.includes(category),'Copy control scope');
+        equal(!!row.querySelector('.item-copy'),copyableCategories.includes(category),'Copy control scope');
         if(item.modifier!==null){
             const index = counters[category]++;
             equal(item.modifier,tempFile.readU32(SavegameEditor._getModifierOffset1(category)+index*8),'Modifier follows category index: '+JSON.stringify({id:item.id,i:item.i,category,index,modifier:item.modifier,capacity:SavegameEditor._getModifierCapacity(category)}));
@@ -2043,12 +2044,13 @@ async function browserChecks(base64, isUserMaterialFixture){
         showTab(category);
         SavegameEditor._getRowFromItemNumber(i).querySelector('.item-copy').click();
         const after=allItems();
-        equal(after.length,before.length+1,'Copy appends exactly one item');
-        equal(after.slice(0,before.length),before,'Copy preserves all existing entries and their indices');
-        equal(after.at(-1),{...source,i:before.length,equipped:0},'Copy preserves name, value, modifier and modifier value, with a new unequipped slot');
+        equal(after.length,before.length+1,'Copy inserts exactly one item');
+        const expected=before.map(item => item.i>i?{...item,i:item.i+1}:item);
+        expected.splice(i+1,0,{...source,i:i+1,equipped:0});
+        equal(after,expected,'Copy inserts the duplicate directly after the source and shifts later items down');
         equal(currentTab,category,'Copy stays on the source page');
-        equal(after.map(item => item.i),after.map((_,index) => index),'Copied item gets the next global index');
-        return after.at(-1);
+        equal(after.map(item => item.i),after.map((_,index) => index),'Copied item keeps contiguous global indices');
+        return after[i+1];
     };
     let copied=0;
     for(const category of categories){
@@ -2082,6 +2084,15 @@ async function browserChecks(base64, isUserMaterialFixture){
         }
     }
     // Zero values are copied as zero, rather than replaced by defaults.
+    const foodSource=allItems().find(item => SavegameEditor._getItemCategory(item.id)==='food');
+    if(foodSource){
+        const sourceRecipe=SavegameEditor._readCookingSlot(SavegameEditor._getFoodItemIndex(foodSource.i));
+        showTab('food');
+        const foodCopy=copyAndCompare(foodSource.i);copied++;
+        equal(foodCopy.cooking,sourceRecipe,'Copying a dish duplicates its cooking recipe');
+        check(!!SavegameEditor._getRowFromItemNumber(foodCopy.i).querySelector('.ingredient-icon'),'The copied dish renders its ingredient icons');
+        foodBefore=allItems().filter(item => SavegameEditor._getItemCategory(item.id)==='food').map(item => item.id);
+    }
     const zeroSource=allItems().find(item => SavegameEditor._getItemCategory(item.id)==='weapons');
     // Free a slot in case the preceding copy filled the weapon array.
     const lastWeapon=allItems().filter(item => SavegameEditor._getItemCategory(item.id)==='weapons').at(-1);

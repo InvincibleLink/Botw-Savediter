@@ -1297,6 +1297,92 @@ Tainted canvases may not be exported.
 - 1400px 与 390px 截图确认：首页、武器页、高塔页、神庙页共用同一左边界和行样式，地图页占满窗口宽度。
 - 未验证：游戏内显示（本次只改界面样式，不涉及存档字段）。
 
+## 2026-11-24 / R058：删除物品后修饰词条与攻击力数值错位
+
+### 原始问题
+
+- 编辑武器 / 弓箭的“攻击力上升”数值时，名称后面的攻击力数字有时不跟着变；删除过物品后尤其明显，怀疑是删除后后续行的更新错位。
+
+### 原因
+
+- 删除物品会让存档里的物品数组和修饰词条数组一起前移，界面只把剩余行的 `data-item-index` 和控件 id 改了号，但行内“修饰词条”下拉框与数值框的事件回调仍捕获着创建时的旧索引。之后再编辑这一行，`_updateItemPower` 会用旧索引去读**下一件**物品的修饰词条，于是被编辑行的攻击力徽标不更新，反而改到相邻行。
+- 同时，删除后的修饰词条数组已经前移，但剩余装备行的下拉框和攻击力徽标仍显示删除前的值，与存档内容不一致。
+
+### 实现
+
+- 修饰词条下拉框和数值框的回调改为通过 `SavegameEditor._itemIndexFromElement(this,i)` 从当前行读取索引，不再依赖创建时的闭包数值。
+- `removeItem` 重新编号后调用新增的 `_refreshShiftedRows`：对每个剩余行重新计算攻击力 / 防御力徽标、刷新删除按钮，并重建装备行的修饰词条单元格；料理行重新渲染食材。材料行仍走原有的 `_refreshMaterialSelectors`。
+- `_refreshShiftedRows` 只更新界面，不改写存档字节；删除本身的数据压缩逻辑保持不变。
+
+### 涉及文件
+
+- `zelda-botw/js/zelda-botw.js`
+- `zelda-botw/index.html`
+- `test/editor-regression.cjs`
+
+### 验证
+
+- 新增 `npm test` 的 `modifierBadges` 检查（33 项，覆盖武器、弓箭、盾牌）：先给第二件装备选中攻击力 / 防御力提升并设为 7，确认徽标；删除它前面的一件装备，确认该行移到新索引后仍显示自己的修饰码、修饰值和徽标；把数值改为 20 后徽标立即变为“基础 + 20”，保存重开保持一致；重开后再改数值同样正确。
+- 复现验证：临时关闭修复后该检查报“Editing the shifted row updates its own attack badge: 攻击 52”，与用户描述一致；恢复修复后通过。
+- `npm test` 与 `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 均通过（`modifierBadges` 33 项），`locations` 54 项、`reorder` 59 项保持不变。
+- `npm run test:desktop` 通过。
+- 未验证：游戏内攻击力显示（本次只改编辑器界面与已有存档字段的对应关系）。
+
+## 2026-11-24 / R059：料理增加复制功能
+
+### 需求
+
+- 料理页的每道菜支持“复制”，复制出的料理要和原菜一样，包括食材配方和效果。
+
+### 实现
+
+- `COPYABLE_CATEGORIES` 增加 `food`，料理行与武器、弓箭、盾牌一样显示“复制”按钮。
+- `copyItem` 复制料理时，除名称和数量外，把该料理在独立料理数组（`COOK_HEALTH_TIME`、`COOK_EFFECT*`、`COOK_MATERIAL*`）中的整条记录写到新槽位，食材图标与效果文字随之重新渲染；装备的修饰词条复制逻辑不变。
+- 复制前检查料理数组剩余容量，已满或存档缺少料理数据时提示“料理栏已满或当前存档缺少料理数据。”，不写入任何字节。
+- 料理列表的“操作”列从 64px 加宽到 136px，容纳“复制 + 删除”两个按钮，最小宽度由 662px 调整为 734px。
+
+### 涉及文件
+
+- `zelda-botw/js/zelda-botw.js`
+- `zelda-botw/css/zelda-botw.css`
+- `zelda-botw/index.html`
+- `test/editor-regression.cjs`
+
+### 验证
+
+- `npm test` 通过：复制检查中新增料理用例——复制一道菜后新增项的名称、数量与食材配方（`_readCookingSlot` 全部数组）和原菜一致，新行渲染出食材图标；保存重开后所有物品与配方保持一致。`copied` 计数由 11 增至 12，`afterReopen` 由 311 增至 312。
+- “Copy control scope”检查改为料理行也必须有复制按钮。
+- `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`、`npm run test:desktop` 通过。
+- 1400px 截图确认料理行同时显示“复制”“删除”，按钮不再被列表右边缘裁切；1024 / 720 / 480 宽度下列表仍按原规则横向滚动。
+- 未验证：游戏内食用复制出的料理（只验证了存档字段与界面）。
+
+## 2026-11-24 / R060：复制物品插入到被复制项后面
+
+### 需求
+
+- 武器、弓箭、盾牌、料理的“复制”不再把副本放到列表最后，而是紧跟在被复制的物品后面，避免每次都要滚到最后去找。
+
+### 实现
+
+- `copyItem` 改为在 `i+1` 位置插入：先把全局物品记录（名称、数量、装备标记）从末尾整体后移一位，再写入副本；不再追加到末尾。
+- 装备的修饰词条数组按同类装备序号在副本序号处插入，料理的独立数组（生命 / 效果 / 食材）按料理序号在副本序号处插入，后续记录的序号整体后移。
+- 界面只重排插入点之后的现有行（`_reindexItemRow`），再插入新行并调用 `_refreshShiftedRows` 刷新后续行的修饰词条、攻击力 / 防御力徽标和料理食材，不重建整个列表，保留滚动位置并滚动到新行。
+- 容量检查改为按插入后的序号判断：装备栏已满、料理数组已满、全局物品栏已满时仍提示且不写入任何字节。
+
+### 涉及文件
+
+- `zelda-botw/js/zelda-botw.js`
+- `zelda-botw/index.html`
+- `test/editor-regression.cjs`
+
+### 验证
+
+- `npm test` 通过：`copyAndCompare` 改为断言副本位于 `i+1`、其后物品索引整体 +1 且内容与修饰词条 / 料理配方保持跟随（`copied` 12、`afterReopen` 312）。
+- `modifierCompatibilityChecks`、`durabilityChecks` 中按“复制到末尾”写的断言改为按 `source.i+1` 校验，复制出的未知修饰码、修饰值与原始耐久度都正确。
+- 实测复制料理 #271 后副本位于 #272，食材配方逐项一致；DOM 行顺序与存档索引一致。
+- `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`、`npm run test:desktop` 通过。
+- 未验证：游戏内食用复制出的料理（只验证了存档字段与界面）。
+
 ## 2026-12-05 / R062：西卡技能解锁需要装备希卡之石
 
 ### 原始问题
