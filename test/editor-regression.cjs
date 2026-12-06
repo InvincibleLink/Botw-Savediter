@@ -92,8 +92,11 @@ async function main(){
     const extras = await evaluate('('+extraFeatureChecks.toString()+')('+JSON.stringify(saveData)+')');
     const runes = await evaluate('('+runeChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
     const selectorFiltering = await evaluate('('+selectorFilteringChecks.toString()+')('+JSON.stringify(saveData)+')');
+    const reorder = await evaluate('('+reorderChecks.toString()+')('+JSON.stringify(saveData)+')');
+    const modifierBadges = await evaluate('('+modifierBadgeChecks.toString()+')('+JSON.stringify(saveData)+')');
     const obliterator = await evaluate('('+obliteratorChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
     const durability = await evaluate('('+durabilityChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
+    const inventoryQuests = await evaluate('('+inventoryQuestChecks.toString()+')('+JSON.stringify(saveData)+')');
     const expansion = await evaluate('('+expansionChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
     const foodPresets = await evaluate('('+foodPresetChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+','+JSON.stringify(zeldaSave)+')');
     const footprint = await evaluate('('+footprintChecks.toString()+')('+JSON.stringify(footprintFixture)+','+JSON.stringify(saveData)+')');
@@ -707,23 +710,23 @@ async function durabilityChecks(fixtures, originalBase64){
     indices.forEach((i,index)=>tempFile.writeU32(SavegameEditor._getItemQuantityOffset(i),initialRaw[index]));
     const untouched=tempFile._u8array.slice();
     await load(untouched);
-    equal(indices.map(i=>input(i).value),['0.01','10.01','42949672.95'],'Raw durability values are displayed divided by 100 without losing fractions or unusual values');
+    equal(indices.map(i=>input(i).value),['1','1001','4294967295'],'Raw durability values are displayed exactly as stored');
     SavegameEditor.save();
     equal(indices.map(raw),initialRaw,'Saving without edits preserves all raw durability values');
     let changed=0;
     for(let i=0;i<untouched.length;i++)if(tempFile._u8array[i]!==untouched[i])changed++;
     equal(changed,0,'Saving without edits preserves all unrelated bytes');
-    const requested=['10','12.34','0.01'];
+    const requested=['1000','1234','1'];
     indices.forEach((i,index)=>{input(i).value=requested[index];input(i).dispatchEvent(new Event('change',{bubbles:true}))});
     SavegameEditor.save();
-    equal(indices.map(raw),[1000,1234,1],'Edited durability is stored in hundredths');
+    equal(indices.map(raw),[1000,1234,1],'Edited durability is written exactly as entered');
     await load(tempFile._u8array.slice());
-    equal(indices.map(i=>input(i).value),requested,'Decimal durability survives save and reimport');
+    equal(indices.map(i=>input(i).value),requested,'Raw durability survives save and reimport');
     const bow=indices[1];
     SavegameEditor.editItem2(bow,'NormalArrow');
     equal(input(bow).value,'1234','Converting equipment to an arrow preserves the raw value');
     SavegameEditor.editItem2(bow,'Weapon_Bow_001');
-    equal(input(bow).value,'12.34','Converting back restores durability units');
+    equal(input(bow).value,'1234','Converting back preserves the raw durability value');
     for(const category of ['weapons','bows','shields']){
         showTab(category);
         if(SavegameEditor._getEquipmentCount(category)>=SavegameEditor._getEquipmentCapacity(category)){
@@ -732,16 +735,16 @@ async function durabilityChecks(fixtures, originalBase64){
         }
         SavegameEditor.addItem();
         const i=currentEditingItem;SavegameEditor._finishEditingItem();
-        equal(input(i).value,'1','A newly added '+category+' item starts at one durability unit');
+        equal(input(i).value,'100','A newly added '+category+' item starts at full durability');
         SavegameEditor.save();equal(raw(i),100,'New equipment durability is stored as 100');
     }
     showTab('weapons');
     const source=first('weapons');
-    input(source).value='12.34';input(source).dispatchEvent(new Event('change',{bubbles:true}));
+    input(source).value='1234';input(source).dispatchEvent(new Event('change',{bubbles:true}));
     const previousCount=document.querySelectorAll('.item-number').length;
     SavegameEditor.copyItem(source);
-    equal(input(previousCount).value,'12.34','Copy preserves fractional durability');
-    SavegameEditor.save();equal(raw(previousCount),1234,'Copied fractional durability is saved correctly');
+    equal(input(source+1).value,'1234','Copy preserves raw durability');
+    SavegameEditor.save();equal(raw(source+1),1234,'Copied raw durability is saved correctly');
     let arrow=Array.from(document.querySelectorAll('#container-bows .row-items')).find(row=>SavegameEditor.Constants.ARROW_IDS.includes(SavegameEditor._loadItemName(Number(row.dataset.itemIndex))));
     if(!arrow){
         showTab('bows');SavegameEditor.addItem();const i=currentEditingItem;
@@ -749,6 +752,11 @@ async function durabilityChecks(fixtures, originalBase64){
         arrow=SavegameEditor._getRowFromItemNumber(i);
     }
     const arrowIndex=Number(arrow.dataset.itemIndex);input(arrowIndex).value='65536';SavegameEditor.save();equal(raw(arrowIndex),65536,'Arrow quantities remain unscaled');
+    const shieldIndex=first('shields');
+    input(shieldIndex).value='116000';input(shieldIndex).dispatchEvent(new Event('change',{bubbles:true}));SavegameEditor.save();
+    equal(raw(shieldIndex),116000,'Shield durability above 65535 is written exactly as entered');
+    await load(tempFile._u8array.slice());
+    equal(input(shieldIndex).value,'116000','High shield durability survives save and reimport');
     await load(decode(originalBase64));
     return {checks};
 }
@@ -803,7 +811,12 @@ async function obliteratorChecks(fixtures, originalBase64){
         check(Array.from(selector.options).filter(option=>option.value==='445' && option.textContent==='附魔').length===1,'The named enchantment is available exactly once');
         selector.value='445';
         row.querySelector('input[id^="number-modifier-weapons-value-"]').value='120';
-        row.querySelector('input[id^="number-item"]').value=String(wanted[1]/100);
+        selector.dispatchEvent(new Event('change',{bubbles:true}));
+        row.querySelector('input[id^="number-modifier-weapons-value-"]').dispatchEvent(new Event('input',{bubbles:true}));
+        const power=SavegameEditor._getEquipmentPower('Weapon_Sword_503');
+        check(!!power,'Equipment stats are available for the cutscene sword');
+        equal(row.querySelector('.item-power').textContent,'攻击 '+(power.base+120),'The attack badge reflects the base power and active modifier');
+        row.querySelector('input[id^="number-item"]').value=String(wanted[1]);
         SavegameEditor.save();
         equal(fields(row),wanted,'Manual editing writes the selected ID, durability, modifier and value');
         let unrelated=0;
@@ -816,7 +829,7 @@ async function obliteratorChecks(fixtures, originalBase64){
     const firstWeapon=document.querySelector('#container-weapons .row-items');
     SavegameEditor.removeItem(Number(firstWeapon.dataset.itemIndex));
     row=rows().at(-1);
-    row.querySelector('input[id^="number-item"]').value='40';SavegameEditor.save();
+    row.querySelector('input[id^="number-item"]').value='4000';SavegameEditor.save();
     equal(fields(row),expected[0],'Manual editing still addresses the correct row after reindexing');
     SavegameEditor.editItem2(Number(row.dataset.itemIndex),'Weapon_Sword_001');
     check(!row.querySelector('.obliterator-presets'),'Changing away from 503 has no preset controls');
@@ -846,6 +859,8 @@ async function selectorFilteringChecks(base64){
         check(selector.isConnected,'Adding '+category+' opens the item selector');
         check(selector.querySelectorAll('optgroup').length===1 && selector.firstElementChild===selector.categories[category],'Only the current category group is present');
         check(Array.from(selector.options).length>0 && Array.from(selector.options).every(option=>SavegameEditor._getItemCategory(option.value)===category),'All available options belong to '+category);
+        Object.keys(selector.categories).forEach(id=>selector.appendChild(selector.categories[id]));
+        check(Array.from(selector.options).filter(option=>SavegameEditor._getItemCategory(option.value)!==category).every(option=>option.disabled),'Cross-category options stay disabled even if a group reappears');
         if(category==='bows')check(SavegameEditor.Constants.ARROW_IDS.every(id=>Array.from(selector.options).some(option=>option.value===id)),'The bow category retains all six arrow types');
         const rowIndex=currentEditingItem;
         const chosen=Array.from(selector.options).find(option=>!option.disabled && option.value!==selector.value);
@@ -855,9 +870,49 @@ async function selectorFilteringChecks(base64){
         check(SavegameEditor._loadItemName(rowIndex)===selected,'The selected new item is saved');
         check(selector.querySelectorAll('optgroup').length===allGroups.length,'All groups return after finishing');
         SavegameEditor.editItem(rowIndex);
-        check(selector.querySelectorAll('optgroup').length===allGroups.length,'Editing an existing item retains cross-category choices');
+        check(selector.querySelectorAll('optgroup').length===1 && selector.firstElementChild===selector.categories[category],'Editing an existing item also restricts the selector to '+category);
+        check(Array.from(selector.options).every(option=>SavegameEditor._getItemCategory(option.value)===category),'Editing offers no item from another category');
+        check(selector.isConnected,'The restricted selector is still attached while editing');
         SavegameEditor._finishEditingItem();
     }
+    await load();
+    showTab('bows');
+    const arrows=id=>Array.from(document.querySelectorAll('#container-bows .row-items')).filter(row=>SavegameEditor.Constants.ARROW_IDS.includes(SavegameEditor._loadItemName(Number(row.dataset.itemIndex))));
+    while(arrows().length>4)
+        SavegameEditor.removeItem(Number(arrows().at(-1).dataset.itemIndex));
+    check(arrows().length<=4,'The bow fixture leaves at least two arrow types to add');
+    const bowRows=()=>Array.from(document.querySelectorAll('#container-bows .row-items')).filter(row=>SavegameEditor._isEquipment(SavegameEditor._loadItemName(Number(row.dataset.itemIndex))));
+    check(bowRows().length>0,'The bow fixture has a bow to copy');
+    while(SavegameEditor._getEquipmentCount('bows')<SavegameEditor._getEquipmentCapacity('bows')){
+        const count=SavegameEditor._getEquipmentCount('bows');
+        SavegameEditor.copyItem(Number(bowRows().at(-1).dataset.itemIndex));
+        check(SavegameEditor._getEquipmentCount('bows')===count+1,'Copying a bow fills the pouch');
+    }
+    check(SavegameEditor._getEquipmentCount('bows')===SavegameEditor._getEquipmentCapacity('bows'),'The bow pouch is full');
+    const fullBowCount=SavegameEditor._getEquipmentCount('bows');
+    SavegameEditor.addItem();
+    const arrowSelector=SavegameEditor.selectItem,firstArrowIndex=currentEditingItem;
+    check(arrowSelector.isConnected,'A full bow pouch still opens the add selector');
+    check(SavegameEditor.Constants.ARROW_IDS.includes(SavegameEditor._loadItemName(firstArrowIndex)),'A full bow pouch starts the new row with a missing arrow');
+    check(SavegameEditor._getEquipmentCount('bows')===fullBowCount,'An arrow does not consume a bow slot');
+    const capacityAlerts=[],oldCapacityAlert=MarcDialogs.alert;
+    MarcDialogs.alert=message=>capacityAlerts.push(String(message));
+    try{
+        const bowOption=Array.from(arrowSelector.options).find(option=>SavegameEditor._isEquipment(option.value) && !option.disabled);
+        arrowSelector.value=bowOption.value;
+        SavegameEditor._finishEditingItem();
+    }finally{MarcDialogs.alert=oldCapacityAlert;}
+    check(capacityAlerts.length===1,'Selecting a bow while the pouch is full is rejected');
+    check(SavegameEditor.Constants.ARROW_IDS.includes(SavegameEditor._loadItemName(firstArrowIndex)),'The rejected bow leaves the new arrow in place');
+    check(SavegameEditor._getEquipmentCount('bows')===fullBowCount,'The rejected bow does not overfill the pouch');
+    SavegameEditor.addItem();
+    const secondArrowIndex=currentEditingItem;
+    check(SavegameEditor.selectItem.isConnected,'A full pouch still allows a second missing arrow');
+    check(SavegameEditor.Constants.ARROW_IDS.includes(SavegameEditor._loadItemName(secondArrowIndex)),'The second add starts with another missing arrow');
+    SavegameEditor._finishEditingItem();
+    check(SavegameEditor._loadItemName(secondArrowIndex)!==SavegameEditor._loadItemName(firstArrowIndex),'Two different missing arrows can be added');
+    check(SavegameEditor._getEquipmentCount('bows')===fullBowCount,'Both arrows leave the bow count unchanged');
+    await load();
     showTab('weapons');
     const weapons=Array.from(document.querySelectorAll('#container-weapons .row-items'));
     if(SavegameEditor._getEquipmentCount('weapons')>=SavegameEditor._getEquipmentCapacity('weapons'))SavegameEditor.removeItem(Number(weapons.at(-1).dataset.itemIndex));
@@ -866,6 +921,184 @@ async function selectorFilteringChecks(base64){
     await load();
     check(currentEditingItem===null && SavegameEditor.selectItem.querySelectorAll('optgroup').length===allGroups.length,'Reimport discards the old pending selection and restores categories');
     return {checks};
+}
+
+async function reorderChecks(base64){
+    let checks=0;
+    const check=(value,message)=>{if(!value)throw new Error(message);checks++};
+    const equal=(actual,expected,message)=>check(JSON.stringify(actual)===JSON.stringify(expected),message+': '+JSON.stringify({actual,expected}));
+    const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+    async function load(){
+        const previous=tempFile;
+        loadSavegameFiles([new File([bytes],'game_data.sav')]);
+        for(let i=0;i<200;i++){
+            if(tempFile && tempFile!==previous && tempFile._u8array){
+                await new Promise(r=>setTimeout(r,30));
+                return;
+            }
+            await new Promise(r=>setTimeout(r,20));
+        }
+        throw new Error('Reorder fixture failed to load');
+    }
+    await load();
+    const categories=['weapons','bows','shields','clothes','materials','food','other'];
+    const finalOrder={};
+    const modifierSnapshot=(category,slots)=>{
+        let index=0;
+        return slots.map(slot=>{
+            if(!SavegameEditor._isEquipment(SavegameEditor._loadItemName(slot)))
+                return null;
+            const inside=index<SavegameEditor._getModifierCapacity(category);
+            const value=inside?[tempFile.readU32(SavegameEditor._getModifierOffset1(category)+index*8),tempFile.readU32(SavegameEditor._getModifierOffset2(category)+index*8)]:null;
+            index++;
+            return value;
+        });
+    };
+    for(const category of categories){
+        showTab(category);
+        const slots=SavegameEditor._getItemIndicesForCategory(category);
+        const rows=Array.from(document.querySelectorAll('#container-'+category+' .row-items'));
+        check(rows.length===slots.length,'Every '+category+' item has a visible row');
+        check(rows.every(row=>{const handle=row.querySelector('.item-drag-handle');return handle && handle.draggable===false && handle.title.includes('拖动')}),'Every '+category+' row exposes a pointer drag handle');
+        if(slots.length<2)
+            continue;
+        const names=slots.map(i=>SavegameEditor._loadItemName(i));
+        const quantities=slots.map(i=>tempFile.readU32(SavegameEditor._getItemQuantityOffset(i)));
+        const equipped=slots.map(i=>tempFile.readU32(SavegameEditor.Offsets.ITEMS_EQUIPPED+i*8));
+        const modifiers=modifierSnapshot(category,slots);
+        const recipes=category==='food'?slots.map(i=>SavegameEditor._getFoodIngredients(i).map(item=>item.id)):null;
+        check(SavegameEditor.moveItem(slots[0],slots[1],true),'moveItem reorders '+category);
+        equal(slots.map(i=>SavegameEditor._loadItemName(i)),[names[1],names[0],...names.slice(2)],category+' names follow the moved item');
+        equal(slots.map(i=>tempFile.readU32(SavegameEditor._getItemQuantityOffset(i))),[quantities[1],quantities[0],...quantities.slice(2)],category+' quantities follow the moved item');
+        equal(slots.map(i=>tempFile.readU32(SavegameEditor.Offsets.ITEMS_EQUIPPED+i*8)),[equipped[1],equipped[0],...equipped.slice(2)],category+' equipped flags follow the moved item');
+        if(modifiers.some(Boolean))
+            equal(modifierSnapshot(category,slots),[modifiers[1],modifiers[0],...modifiers.slice(2)],category+' modifiers follow the moved item');
+        if(recipes){
+            equal(SavegameEditor._getFoodIngredients(slots[0]).map(item=>item.id),recipes[1],'Food slot 0 keeps the second dish recipe');
+            equal(SavegameEditor._getFoodIngredients(slots[1]).map(item=>item.id),recipes[0],'Food slot 1 keeps the first dish recipe');
+        }
+        finalOrder[category]=slots.map(i=>SavegameEditor._loadItemName(i));
+    }
+    check(Object.keys(finalOrder).length>=6,'Most inventory categories contain movable items: '+Object.keys(finalOrder).join(','));
+
+    showTab('weapons');
+    const weaponSlot=SavegameEditor._getItemIndicesForCategory('weapons')[0];
+    const bowSlot=SavegameEditor._getItemIndicesForCategory('bows')[0];
+    const weaponName=SavegameEditor._loadItemName(weaponSlot);
+    check(!SavegameEditor.moveItem(weaponSlot,bowSlot,false),'Cross-category moves are rejected');
+    check(SavegameEditor._loadItemName(weaponSlot)===weaponName,'A rejected cross-category move leaves the item untouched');
+
+    const dragSlots=SavegameEditor._getItemIndicesForCategory('weapons');
+    const dragNames=dragSlots.map(i=>SavegameEditor._loadItemName(i));
+    const dragRows=Array.from(document.querySelectorAll('#container-weapons .row-items'));
+    const handle=dragRows[0].querySelector('.item-drag-handle');
+    dragRows[1].scrollIntoView({block:'center'});
+    await new Promise(resolve=>setTimeout(resolve,30));
+    const handleRect=handle.getBoundingClientRect();
+    const targetRect=dragRows[1].getBoundingClientRect();
+    const startX=handleRect.left+handleRect.width/2,startY=handleRect.top+handleRect.height/2;
+    const targetX=targetRect.left+targetRect.width/2;
+    const targetY=targetRect.top+Math.max(1,targetRect.height-1);
+    const pointer=(type,x,y)=>new PointerEvent(type,{bubbles:true,cancelable:true,composed:true,pointerId:7,pointerType:'mouse',isPrimary:true,button:type==='pointerdown'?0:-1,buttons:type==='pointerup'?0:1,clientX:x,clientY:y});
+    handle.dispatchEvent(pointer('pointerdown',startX,startY));
+    document.dispatchEvent(pointer('pointermove',targetX,targetY));
+    document.dispatchEvent(pointer('pointerup',targetX,targetY));
+    const expectedDrag=[dragNames[1],dragNames[0],...dragNames.slice(2)];
+    equal(dragSlots.map(i=>SavegameEditor._loadItemName(i)),expectedDrag,'Pointer-dragging a handle reorders the rows');
+    check(!document.body.classList.contains('item-dragging'),'Pointer drag state is cleared before the rows are rebuilt');
+    finalOrder.weapons=expectedDrag;
+
+    SavegameEditor.save();
+    const saved=tempFile._u8array.slice();
+    const previous=tempFile;
+    loadSavegameFiles([new File([saved],'game_data.sav')]);
+    for(let i=0;i<200 && !(tempFile!==previous && tempFile._u8array);i++)await new Promise(r=>setTimeout(r,20));
+    await new Promise(r=>setTimeout(r,30));
+    for(const category of Object.keys(finalOrder)){
+        const slots=SavegameEditor._getItemIndicesForCategory(category);
+        equal(slots.map(slot=>SavegameEditor._loadItemName(slot)),finalOrder[category],category+' order survives save and reimport');
+    }
+    return {checks,categories:Object.keys(finalOrder)};
+}
+
+/* Deleting an item compacts the item and modifier arrays, so every later row shifts.
+   Badges and modifier controls must follow their own row, not the index they were built with.
+   Weapons, bows and shields all share the same modifier cell, so all three are checked. */
+async function modifierBadgeChecks(base64){
+    let checks=0;
+    const check=(value,message)=>{if(!value)throw new Error(message);checks++};
+    const equal=(actual,expected,message)=>check(JSON.stringify(actual)===JSON.stringify(expected),message+': '+JSON.stringify({actual,expected}));
+    const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+    async function load(data){
+        const previous=tempFile;
+        loadSavegameFiles([new File([data],'game_data.sav')]);
+        for(let i=0;i<200;i++){
+            if(tempFile && tempFile!==previous && tempFile._u8array){
+                await new Promise(r=>setTimeout(r,30));
+                return;
+            }
+            await new Promise(r=>setTimeout(r,20));
+        }
+        throw new Error('Modifier badge fixture failed to load');
+    }
+    const row=(category,index)=>document.querySelector('#container-'+category+' .row-items[data-item-index="'+index+'"]');
+    const badge=(category,index)=>{const element=row(category,index) && row(category,index).querySelector('.item-power');return element?element.textContent:''};
+    const savedModifier=(category,index)=>{
+        const ordinal=SavegameEditor._getItemModifierIndex(index,category);
+        return [tempFile.readU32(SavegameEditor._getModifierOffset1(category)+ordinal*8),tempFile.readU32(SavegameEditor._getModifierOffset2(category)+ordinal*8)];
+    };
+    const specs=[
+        {category:'weapons',code:0x80000001,label:'攻击'},
+        {category:'bows',code:0x80000020,label:'攻击'},
+        {category:'shields',code:0x80000100,label:'防御'}
+    ];
+    try{
+        for(const spec of specs){
+            const category=spec.category;
+            await load(bytes);
+            showTab(category);
+            const slots=SavegameEditor._getItemIndicesForCategory(category).filter(i=>SavegameEditor._isEquipment(SavegameEditor._loadItemName(i)));
+            check(slots.length>=2,'The fixture has at least two '+category+' for a shift test: '+slots.length);
+            const deleted=slots[0],target=slots[1];
+            const targetName=SavegameEditor._loadItemName(target);
+            const base=SavegameEditor._getEquipmentPower(targetName).base;
+            const select=document.getElementById('select-modifier-'+category+'-'+target);
+            select.value=String(spec.code);
+            select.dispatchEvent(new Event('change',{bubbles:true}));
+            const valueInput=document.getElementById('number-modifier-'+category+'-value-'+target);
+            valueInput.value='7';
+            valueInput.dispatchEvent(new Event('input',{bubbles:true}));
+            equal(badge(category,target),spec.label+' '+(base+7),'The '+category+' badge shows the chosen modifier before deleting');
+            SavegameEditor.save();
+            equal(savedModifier(category,target),[spec.code,7],'The chosen '+category+' modifier is saved');
+
+            SavegameEditor.removeItem(deleted);
+            const shifted=target-1;
+            equal(SavegameEditor._loadItemName(shifted),targetName,'The '+category+' after the deleted one moves down one slot');
+            equal(Number(document.getElementById('select-modifier-'+category+'-'+shifted).value)>>>0,spec.code,'The shifted '+category+' row shows its own modifier code');
+            equal(document.getElementById('number-modifier-'+category+'-value-'+shifted).value,'7','The shifted '+category+' row shows its own modifier value');
+            equal(badge(category,shifted),spec.label+' '+(base+7),'The shifted '+category+' row keeps its own badge after the delete');
+
+            const shiftedInput=document.getElementById('number-modifier-'+category+'-value-'+shifted);
+            shiftedInput.value='20';
+            shiftedInput.dispatchEvent(new Event('input',{bubbles:true}));
+            equal(badge(category,shifted),spec.label+' '+(base+20),'Editing the shifted '+category+' row updates its own badge');
+
+            SavegameEditor.save();
+            equal(savedModifier(category,shifted)[1],20,'The edited '+category+' modifier value is saved for the shifted slot');
+            const saved=tempFile._u8array.slice();
+            await load(saved);
+            showTab(category);
+            equal(badge(category,shifted),spec.label+' '+(base+20),'The edited '+category+' badge survives save and reimport');
+            const reloaded=document.getElementById('number-modifier-'+category+'-value-'+shifted);
+            reloaded.value='12';
+            reloaded.dispatchEvent(new Event('input',{bubbles:true}));
+            equal(badge(category,shifted),spec.label+' '+(base+12),'A reopened '+category+' row edits the right badge too');
+        }
+    } finally {
+        await load(bytes);
+    }
+    return {checks,categories:specs.map(spec=>spec.category)};
 }
 
 async function runeChecks(fixtures, originalBase64){
@@ -1276,6 +1509,31 @@ async function browserChecks(base64, isUserMaterialFixture){
     const deletableCategories = [...categories,'clothes','materials','food'];
     const materialCatalog=BOTW_Data.Translations.find(group => group.id==='materials').items;
     const materialLabel=id => materialCatalog[id].replace(/ x0$/,'');
+    // Current health and stamina are edited on the home page and clamped on save.
+    if(typeof SavegameEditor.Offsets.CURRENT_HEARTS==='number'){
+        const maxHearts=tempFile.readU32(SavegameEditor.Offsets.MAX_HEARTS);
+        equal(Math.round(parseFloat(document.getElementById('number-current-hearts').value)*4),Math.min(tempFile.readU32(SavegameEditor.Offsets.CURRENT_HEARTS),maxHearts),'Current hearts load in quarter-heart units');
+        const targetHearts=maxHearts/8;
+        setInput('number-current-hearts',targetHearts);
+        SavegameEditor.save();
+        equal(tempFile.readU32(SavegameEditor.Offsets.CURRENT_HEARTS),Math.round(targetHearts*4),'Saving writes the edited current hearts');
+        setInput('number-current-hearts',maxHearts/4+10);
+        SavegameEditor.save();
+        equal(tempFile.readU32(SavegameEditor.Offsets.CURRENT_HEARTS),maxHearts,'Current hearts are clamped to the maximum');
+    }
+    if(typeof SavegameEditor.Offsets.STAMINA_CURRENT==='number'){
+        const maxStamina=tempFile.readF32(SavegameEditor.Offsets.MAX_STAMINA);
+        equal(Math.round(parseFloat(document.getElementById('number-current-stamina').value)*1000),Math.round(Math.min(tempFile.readF32(SavegameEditor.Offsets.STAMINA_CURRENT),maxStamina)),'Current stamina loads in rings');
+        const targetRings=maxStamina/2000;
+        setInput('number-current-stamina',targetRings);
+        SavegameEditor.save();
+        check(Math.abs(tempFile.readF32(SavegameEditor.Offsets.STAMINA_CURRENT)-targetRings*1000)<0.5,'Saving writes the edited current stamina');
+        setInput('number-current-stamina',maxStamina/1000+1);
+        SavegameEditor.save();
+        check(Math.abs(tempFile.readF32(SavegameEditor.Offsets.STAMINA_CURRENT)-maxStamina)<0.5,'Current stamina is clamped to the maximum');
+    }
+    if(typeof SavegameEditor.Offsets.CURRENT_HEARTS==='number' || typeof SavegameEditor.Offsets.STAMINA_CURRENT==='number')
+        await importBytes(Uint8Array.from(atob(base64),c => c.charCodeAt(0)));
     if(isUserMaterialFixture){
         equal(initialCount,285,'The supplied save contains 285 entries');
         equal(allItems().filter(item => SavegameEditor._getItemCategory(item.id)==='materials').length,146,'The supplied save contains 146 material types');
@@ -1297,21 +1555,30 @@ async function browserChecks(base64, isUserMaterialFixture){
     };
     const checkRecipeIcons = () => {
         for(const food of allItems().filter(item => SavegameEditor._getItemCategory(item.id)==='food')){
-            const expected=food.cooking.slice(2).map(words => {
+            const expected=food.cooking.slice(3).map(words => {
                 const bytes=new Uint8Array(64);
                 const view=new DataView(bytes.buffer);
                 words.forEach((word,index) => view.setUint32(index*4,word,tempFile.littleEndian));
                 return String.fromCharCode(...bytes).split('\0')[0];
             }).filter(id => id && id!=='_none');
-            const cell=SavegameEditor._getRowFromItemNumber(food.i).children[2];
+            const row=SavegameEditor._getRowFromItemNumber(food.i);
+            const cell=row.children[2],nameCell=row.children[1];
             const icons=Array.from(cell.querySelectorAll('.ingredient-icon'));
             equal(icons.map(icon => icon.dataset.itemId),expected,'Food ingredient icons match raw recipe records');
             check(icons.length<=5,'Recipes show at most five icons');
             check(icons.every(icon => !!icon.title && !!icon.querySelector('img').alt),'Ingredient icons have readable labels');
             equal(!!cell.querySelector('.food-ingredients-empty'),expected.length===0,'Only missing recipes show the empty label');
+            check(!cell.querySelector('.food-effect'),'Food effects are kept out of the ingredient column');
+            if(icons.length && currentTab==='food')check(cell.scrollWidth<=cell.clientWidth+1,'Ingredient icons stay inside their column');
+            const effects=nameCell.querySelectorAll('.food-effect');
+            check(effects.length<=1,'At most one food effect label is shown');
+            if(effects.length){
+                check(effects[0].previousElementSibling===nameCell.querySelector('.item-name'),'Food effects follow the item name');
+                if(currentTab==='food')check(effects[0].getBoundingClientRect().right<=nameCell.getBoundingClientRect().right+1,'Food effect labels stay inside the name column');
+            }
         }
     };
-    checkMaterialChoices();checkRecipeIcons();
+    checkMaterialChoices();showTab('food');checkRecipeIcons();
     const missingMaterials=SavegameEditor._getAvailableMaterialIds(-1).slice();
     const beforeFillCount=allItems().length;
     showTab('materials');
@@ -1357,9 +1624,12 @@ async function browserChecks(base64, isUserMaterialFixture){
         equal(materialAlerts.length,1,'Duplicate materials show a clear message');
     }finally{MarcDialogs.alert=originalMaterialAlert;}
     const materialIdsBeforeAdd=new Set(allItems().filter(item => SavegameEditor._getItemCategory(item.id)==='materials').map(item => item.id));
+    const previousMaterial=allItems().filter(item => SavegameEditor._getItemCategory(item.id)==='materials').at(-1);
+    const previousQuantity=document.getElementById('number-item'+previousMaterial.i).value;
     SavegameEditor.addItem();
     const addedMaterial=allItems().at(-1);
     check(!materialIdsBeforeAdd.has(addedMaterial.id),'Adding material chooses an unused type');
+    equal(document.getElementById('number-item'+addedMaterial.i).value,previousQuantity,'Adding an item copies the previous item quantity');
     checkMaterialChoices();
     SavegameEditor.removeItem(addedMaterial.i);
     checkMaterialChoices();
@@ -1664,7 +1934,14 @@ async function browserChecks(base64, isUserMaterialFixture){
         equal(container.children.length,0,'Can delete all items in '+category);
         if(categories.includes(category))
             check(document.querySelector('#tab-'+category+' .item-list-header').offsetHeight>0,'Column titles remain visible on an empty page');
-        SavegameEditor.addItem();SavegameEditor._finishEditingItem();
+        SavegameEditor.addItem();
+        if(category==='clothes'){
+            const clothesOptions=Array.from(SavegameEditor.selectItem.categories.clothes.children).filter(option=>!option.disabled);
+            check(clothesOptions.length>0,'The armor add selector offers missing sets');
+            check(clothesOptions.every(option=>SavegameEditor._getClothesGroups()[SavegameEditor._getClothesGroupName(option.value)][0].id===option.value),'The armor add selector only offers initial levels');
+            check(!SavegameEditor.selectItem.querySelector('option[value="Weapon_Sword_001"]'),'The armor add selector filters out non-armor items');
+        }
+        SavegameEditor._finishEditingItem();
         equal(container.children.length,1,'Can add to an empty '+category+' page');
         const added=allItems().find(item => SavegameEditor._getItemCategory(item.id)===category);
         if(category==='clothes'){
@@ -1677,6 +1954,145 @@ async function browserChecks(base64, isUserMaterialFixture){
         }
     }
     return {checks,initialCount,deleted,copied,afterReopen};
+}
+
+async function inventoryQuestChecks(originalBase64){
+    let checks=0;
+    const check=(value,message)=>{if(!value)throw new Error(message);checks++};
+    const equal=(actual,expected,message)=>check(JSON.stringify(actual)===JSON.stringify(expected),message+': '+JSON.stringify({actual,expected}));
+    const decode=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+    const alerts=[];
+    const originalAlert=MarcDialogs.alert,originalConfirm=MarcDialogs.confirm;
+    MarcDialogs.alert=message=>alerts.push(String(message));
+    MarcDialogs.confirm=(message,callback)=>{alerts.push(String(message));callback();};
+    let offsets=null;
+    async function load(bytes){
+        loadSavegameFiles([new File([bytes],'game_data.sav')]);
+        await new Promise(resolve=>setTimeout(resolve,250));
+        offsets=SavegameEditor._hashOffsetMap();
+    }
+    const itemRows=category=>Array.from(document.querySelectorAll('#container-'+category+' .row-items'));
+    const itemId=row=>SavegameEditor._loadItemName(Number(row.dataset.itemIndex));
+    const rawValue=i=>tempFile.readU32(SavegameEditor._getItemQuantityOffset(i));
+    const flagValue=name=>{
+        const offset=offsets[BOTW_QUESTS.hash(name)];
+        return typeof offset==='number'?tempFile.readU32(offset):null;
+    };
+    try{
+        await load(decode(originalBase64));
+        const startingCount=document.querySelectorAll('.item-number').length;
+        const startingGroups=new Set(itemRows('clothes').map(itemId).map(id=>SavegameEditor._getClothesGroupName(id)));
+        SavegameEditor.addAllItems('clothes');
+        const addedClothes=itemRows('clothes').filter(row=>Number(row.dataset.itemIndex)>=startingCount);
+        check(addedClothes.length>0,'Bulk armor adds missing sets');
+        const groupsAfter=SavegameEditor._getClothesGroups();
+        check(addedClothes.every(row=>groupsAfter[SavegameEditor._getClothesGroupName(itemId(row))][0].id===itemId(row)),'Bulk armor adds each set at its initial level only');
+        const addedGroups=addedClothes.map(row=>SavegameEditor._getClothesGroupName(itemId(row)));
+        equal(addedGroups.length,new Set(addedGroups).size,'Bulk armor adds one piece per set');
+        check(addedGroups.every(name=>!startingGroups.has(name)),'Bulk armor skips sets already owned at another level');
+        const allClothesGroups=itemRows('clothes').map(row=>SavegameEditor._getClothesGroupName(itemId(row)));
+        equal(allClothesGroups.length,new Set(allClothesGroups).size,'Armor list never shows duplicate sets');
+        check(itemRows('clothes').every(row=>!!row.querySelector('.item-upgrade')),'Every armor row has its own upgrade button');
+
+        const upgradeRow=addedClothes.find(row=>{const button=row.querySelector('.item-upgrade');return button && !button.disabled});
+        check(!!upgradeRow,'A newly added armor set exposes an enabled upgrade button');
+        const upgradeIndex=Number(upgradeRow.dataset.itemIndex);
+        const nextLevel=SavegameEditor._getNextClothesUpgradeId(SavegameEditor._loadItemName(upgradeIndex));
+        upgradeRow.querySelector('.item-upgrade').click();
+        equal(SavegameEditor._loadItemName(upgradeIndex),nextLevel,'The row upgrade button raises exactly one level');
+        check(!upgradeRow.querySelector('.item-upgrade').disabled,'An intermediate armor piece can be upgraded again');
+        const firstIndex=Number(addedClothes[0].dataset.itemIndex);
+        const firstId=SavegameEditor._loadItemName(firstIndex);
+        const chain=SavegameEditor._getClothesGroups()[SavegameEditor._getClothesGroupName(firstId)];
+        const expectedMax=chain[chain.length-1].id;
+        const dye=document.getElementById('select-item'+firstIndex);
+        dye.value='5';dye.dispatchEvent(new Event('change',{bubbles:true}));
+        const beforeUpgradeAlert=alerts.length;
+        SavegameEditor.upgradeAllClothes();
+        equal(SavegameEditor._loadItemName(firstIndex),expectedMax,'One-click upgrade raises armor to its top level');
+        equal(rawValue(firstIndex),5,'Armor upgrade keeps the dye color');
+        check(alerts.length>beforeUpgradeAlert && alerts[alerts.length-1].includes('无法继续升级'),'Armor upgrade reports skipped pieces');
+        check(itemRows('clothes').every(row=>SavegameEditor._getClothesUpgradeId(itemId(row))===null),'Every owned armor reaches its top level or has no upgrade');
+        check(itemRows('clothes').every(row=>row.querySelector('.item-upgrade').disabled),'Upgrade buttons are disabled at maximum level');
+        SavegameEditor.upgradeAllClothes();
+        equal(alerts[alerts.length-1],'没有可继续升级的防具。','A second armor upgrade is a no-op');
+
+        const materials=itemRows('materials');
+        check(materials.length>0,'Fixture contains materials');
+        document.getElementById('number-materials-bulk').value='321';
+        SavegameEditor.setAllMaterialQuantities();
+        check(materials.every(row=>rawValue(Number(row.dataset.itemIndex))===321),'Bulk materials write the requested quantity');
+        check(materials.every(row=>document.getElementById('number-item'+row.dataset.itemIndex).value==='321'),'Bulk materials refresh the quantity inputs');
+        document.getElementById('number-materials-bulk').value='5000';
+        SavegameEditor.setAllMaterialQuantities();
+        check(materials.every(row=>rawValue(Number(row.dataset.itemIndex))===999),'Bulk materials clamp at the per-item maximum');
+        check(alerts[alerts.length-1].includes('已按 999 写入'),'Clamped bulk materials are reported');
+
+        SavegameEditor.save();
+        let savedBytes=tempFile._u8array.slice();
+        await load(savedBytes);
+        check(itemRows('materials').every(row=>rawValue(Number(row.dataset.itemIndex))===999),'Bulk material quantities survive save and reimport');
+
+        alerts.length=0;
+        SavegameEditor.unlockAllMemories();
+        let memoryPresent=0;
+        for(let i=0;i<=13;i++){
+            const name='IsGet_MemoryPhoto_'+('000'+i).slice(-3);
+            const value=flagValue(name);
+            if(value!==null){memoryPresent++;equal(value,1,name+' is unlocked');}
+        }
+        check(memoryPresent>=12,'Most memory photo records exist in the fixture: '+memoryPresent);
+        if(flagValue('IsRepair_MemoryPhoto_013')!==null)
+            equal(flagValue('IsRepair_MemoryPhoto_013'),1,'The 13th memory repair flag is set');
+
+        alerts.length=0;
+        check(BOTW_QUESTS.SIDE_GROUPS===90,'Side quest list covers all 90 mini challenges');
+        check(BOTW_QUESTS.MAIN_GROUPS===20,'Main quest list covers all 20 main quests');
+        check(BOTW_QUESTS.MAIN.includes('CarryingBlueFireEXMini_Ready'),'Locked Mementos is classified as a main quest');
+        check(!BOTW_QUESTS.SIDE.includes('CarryingBlueFireEXMini_Ready'),'Locked Mementos is not duplicated in side quests');
+        check(BOTW_QUESTS.SIDE.includes('Kakariko_Ch_005_Ready') && BOTW_QUESTS.SIDE.includes('Gerudo_Ch_Helmet_Ready') && BOTW_QUESTS.SIDE.includes('Oasis_Drug_Challenge_Ready'),'Regional mini challenges are included');
+        check(BOTW_QUESTS.SIDE.includes('TreasureHunt_touzoku08_Ready') && BOTW_QUESTS.SIDE.includes('bf2_collabo_Ready'),'DLC and collaboration mini challenges are included');
+        check(!BOTW_QUESTS.SIDE.includes('HatenoMini_ThreeTree_Ready'),'Shrine quests are not listed as mini challenges');
+        check(BOTW_QUESTS.SIDE.includes('GerudoMiniJewel_Finished') && !BOTW_QUESTS.SIDE.includes('GerudoMiniJewel_Finish'),'Per-quest completion suffix matches the quest data');
+        SavegameEditor.unlockAllQuests('side');
+        check(alerts[alerts.length-1].includes('迷你挑战'),'Side quest unlock reports its category');
+        check(alerts[alerts.length-1].includes('90 项迷你挑战'),'Side quest unlock reports the full group count');
+        let sidePresent=0;
+        for(const name of BOTW_QUESTS.SIDE){
+            const value=flagValue(name);
+            if(value===null)continue;
+            sidePresent++;
+            equal(value,1,'Side quest flag is set: '+name);
+        }
+        check(sidePresent>100,'Most side quest flags exist in the fixture: '+sidePresent);
+
+        alerts.length=0;
+        SavegameEditor.unlockAllQuests('main');
+        check(alerts[0].includes('请先备份存档'),'Main quest unlock asks for confirmation');
+        check(alerts[alerts.length-1].includes('情节挑战'),'Main quest unlock reports its category');
+        check(alerts[alerts.length-1].includes('20 项情节挑战'),'Main quest unlock reports the full group count');
+        let mainPresent=0;
+        for(const name of BOTW_QUESTS.MAIN){
+            const value=flagValue(name);
+            if(value===null)continue;
+            mainPresent++;
+            equal(value,1,'Main quest flag is set: '+name);
+        }
+        check(mainPresent>30,'Most main quest flags exist in the fixture: '+mainPresent);
+
+        SavegameEditor.save();
+        savedBytes=tempFile._u8array.slice();
+        await load(savedBytes);
+        equal(flagValue('HatenoMini_CameraBoy_Finish'),1,'Side quest completion survives reimport');
+        equal(flagValue('GanonQuest_Finished'),1,'Main quest completion survives reimport');
+        if(flagValue('IsGet_MemoryPhoto_013')!==null)
+            equal(flagValue('IsGet_MemoryPhoto_013'),1,'Memory unlock survives reimport');
+    }finally{
+        MarcDialogs.alert=originalAlert;
+        MarcDialogs.confirm=originalConfirm;
+        await load(decode(originalBase64));
+    }
+    return {checks,alerts:alerts.length};
 }
 
 main().catch(error => {console.error(error);process.exitCode=1;}).finally(async () => {

@@ -138,6 +138,7 @@ SavegameEditor={
 		0x1e3fd294, 'FLAGSV_BOW',
 		0x22a510d1, 'COOK_MATERIAL2',
 		0x23149bf8, 'RUPEES',
+		0x272b9884, 'HORSE_POS_FOR_MAP',
 		0x2906f327, 'MAX_HEARTS',
 		0x2a41a91d, 'TRIAL_SENIOR',
 		0x2fc0d2ab, 'POUCH_SHIELDS',
@@ -149,6 +150,7 @@ SavegameEditor={
 		0x54679940, 'DEFEATED_HINOX_COUNTER',
 		0x55a22047, 'COOK_MATERIAL3',
 		0x57ee221d, 'FLAGS_WEAPON',
+		0x58af5eac, 'STAMINA_CURRENT',
 		0x5992b256, 'RUNE_ICE',
 		0x5f283289, 'ITEMS',
 		0x604c3bae, 'RUNE_BOMB_PLUS',
@@ -177,6 +179,8 @@ SavegameEditor={
 		0xa6d926bc, 'FLAGSV_WEAPON',
 		0xbbac416b, 'COOK_MATERIAL1',
 		0xbd6394d6, 'TRIAL_ACTIVE',
+		0xbe9bc993, 'CURRENT_HEARTS',
+		0xbf19f40c, 'HORSE_ACTIVE_INDEX',
 		0xc247b696, 'HORSE_TYPES',
 		0xc5238d2b, 'FLAGS_SHIELD',
 		0xc9328299, 'MOTORCYCLE', /* IsGet_Obj_Motorcycle */
@@ -191,6 +195,7 @@ SavegameEditor={
 		0xea9def3f, 'MapApp_MapIconPos',
 		0xf1cf4807, 'RELIC_GORON',
 		0xf7dd3e03, 'RUNE_CAMERA',
+		0xf9a0275c, 'HORSE_POS',
 		0xfda0cde4, 'RELIC_RITO',
 		0xff95a905, 'COOK_EFFECT0'
 	],
@@ -278,6 +283,12 @@ SavegameEditor={
 	_writeBoolean:function(offset,val,arrayIndex){if(arrayIndex)tempFile.writeU32(offset+8*arrayIndex,val?1:0);else tempFile.writeU32(offset,val?1:0)},
 	_writeValue:function(offset,val,arrayIndex){if(arrayIndex)tempFile.writeU32(offset+8*arrayIndex,val);else tempFile.writeU32(offset,val)},
 	_writeFloat32:function(offset,val,arrayIndex){if(arrayIndex)tempFile.writeF32(offset+8*arrayIndex,val);else tempFile.writeF32(offset,val)},
+	_staminaBitsToValue:function(bits){
+		var file=new MarcFile(4);
+		file.littleEndian=tempFile.littleEndian;
+		file.writeU32(0,Number(bits)>>>0);
+		return file.readF32(0);
+	},
 	_writeString:function(offset,str,len){
 		len=len || 8;
 		for(var i=0; i<len; i++){
@@ -402,7 +413,7 @@ SavegameEditor={
 		}else if(cat==='materials' || cat==='food'){
 			return 999;
 		}else if(cat==='weapons' || cat==='bows' || cat==='shields'){
-			return 6553500;
+			return 0xffffffff;
 		}else if(itemId==='Obj_DungeonClearSeal' || itemId==='Obj_KorokNuts'){
 			return 999;
 		}else{
@@ -413,31 +424,80 @@ SavegameEditor={
 		return this.Offsets.ITEMS_QUANTITY+i*0x08;
 	},
 	_configureItemValueInput:function(field,itemId,rawValue){
-		if(this._isEquipment(itemId)){
-			field.dataset.durabilityUnit='1';
-			field.minValue=0;
-			field.maxValue=Math.max(65535,rawValue/100);
-			field.value=String(rawValue/100);
-			field.inputMode='decimal';
-			field.title='装备耐久：显示值乘以 100 后写入存档，最小精度为 0.01。';
-		}else{
-			delete field.dataset.durabilityUnit;
-			field.minValue=0;
-			field.maxValue=this._getItemMaximumQuantity(itemId);
-			field.value=String(rawValue);
-			field.inputMode='numeric';
+		delete field.dataset.durabilityUnit;
+		field.minValue=0;
+		field.maxValue=this._getItemMaximumQuantity(itemId);
+		field.value=String(rawValue);
+		field.inputMode='numeric';
+		if(this._isEquipment(itemId))
+			field.title='装备耐久：输入多少就原样写入存档，不做缩放。';
+		else
 			field.removeAttribute('title');
-		}
 	},
 	_getItemRawValueFromDoc:function(i,itemId){
-		var value=getValue('item'+i);
-		return this._isEquipment(itemId) ? Math.round(value*100) : value;
+		return getValue('item'+i);
 	},
 	_getItemRow:function(i){
 		return getField('number-item'+i).parentElement.parentElement
 	},
 	_isEquipment:function(itemId){
 		return /^Weapon_(Sword|Lsword|Spear|Bow|Shield)_/.test(itemId);
+	},
+	_getMasterSwordLevel:function(){
+		var field=document.getElementById('select-master-sword-level');
+		if(field && !field.disabled && ['30','40','50','60'].indexOf(field.value)>=0)
+			return Number(field.value);
+		if(typeof this.Offsets.MASTER_SWORD_FULL==='number' && tempFile.readU32(this.Offsets.MASTER_SWORD_FULL))
+			return 60;
+		if(typeof this.Offsets.MASTER_SWORD_POWER==='number')
+			return 30+tempFile.readU32(this.Offsets.MASTER_SWORD_POWER);
+		return 30;
+	},
+	_getEquipmentPower:function(itemId){
+		var stats=(typeof BOTW_EQUIPMENT_STATS!=='undefined' && BOTW_EQUIPMENT_STATS[itemId]) || null;
+		if(!stats)
+			return null;
+		var category=this._getItemCategory(itemId);
+		var shield=category==='shields';
+		var base=shield?(stats.guard|0):(stats.power|0);
+		if(itemId==='Weapon_Sword_070')
+			base=this._getMasterSwordLevel();
+		var bonus=0;
+		return {label:shield?'防御':'攻击',base:base,bonus:bonus,shield:shield,category:category};
+	},
+	_updateItemPower:function(i,itemRow){
+		if(typeof BOTW_EQUIPMENT_STATS==='undefined')
+			return;
+		var r=itemRow || this._getRowFromItemNumber(i);
+		if(!r || !r.children[1])
+			return;
+		var itemId=this._loadItemName(i);
+		var power=this._getEquipmentPower(itemId);
+		var badge=r.querySelector('.item-power');
+		if(!power){
+			if(badge)badge.remove();
+			return;
+		}
+		var category=power.category;
+		var modifierField=document.getElementById('select-modifier-'+category+'-'+i);
+		var valueField=document.getElementById('number-modifier-'+category+'-value-'+i);
+		var mask=power.shield?0x100:(category==='bows'?0x21:0x1);
+		var modifier=modifierField?Number(modifierField.value)>>>0:0;
+		var amount=valueField?Number(valueField.value)|0:0;
+		var bonus=(modifier&mask)?amount:0;
+		power.bonus=bonus;
+		if(!badge){
+			badge=document.createElement('span');
+			badge.className='item-power';
+			r.children[1].appendChild(badge);
+		}
+		badge.textContent=power.label+' '+(power.base+bonus);
+		badge.title=(power.shield?'基础防御 ':'基础攻击 ')+power.base+(bonus?' + 修饰 '+bonus:'')+' = '+(power.base+bonus);
+	},
+	_updateEquipmentPowers:function(){
+		var rows=document.querySelectorAll('.row-items[data-item-index]');
+		for(var i=0;i<rows.length;i++)
+			this._updateItemPower(Number(rows[i].dataset.itemIndex),rows[i]);
 	},
 	_getItemModifierIndex:function(itemNumber, category){
 		var index=0;
@@ -508,6 +568,18 @@ SavegameEditor={
 			return true;
 		var category=this._getItemCategory(itemId);
 		return this._getEquipmentCount(category, exceptIndex)<this._getEquipmentCapacity(category);
+	},
+	_getMissingArrowId:function(){
+		var used={};
+		for(var i=0; i<this.Constants.MAX_ITEMS; i++){
+			var itemId=this._loadItemName(i);
+			if(!itemId)break;
+			used[itemId]=true;
+		}
+		for(var j=0; j<this.Constants.ARROW_IDS.length; j++)
+			if(!used[this.Constants.ARROW_IDS[j]])
+				return this.Constants.ARROW_IDS[j];
+		return null;
 	},
 	_updatePouchControls:function(){
 		var self=this;
@@ -737,7 +809,9 @@ SavegameEditor={
 	},
 	_renderFoodIngredients:function(i, itemRow){
 		var r=itemRow || this._getRowFromItemNumber(i);
-		var cell=r.children[2];
+		var cell=r.children[2],nameCell=r.children[1];
+		var staleEffect=nameCell && nameCell.querySelector('.food-effect');
+		if(staleEffect)staleEffect.remove();
 		if(this._getItemCategory(this._loadItemName(i))!=='food'){
 			cell.classList.remove('food-ingredients');
 			cell.removeAttribute('aria-label');
@@ -746,6 +820,20 @@ SavegameEditor={
 		cell.innerHTML='';
 		cell.classList.add('food-ingredients');
 		cell.setAttribute('aria-label', '料理食材');
+		var foodIndex=this._getFoodItemIndex(i),effectOffset=this.Offsets.COOK_EFFECT0,timeOffset=this.Offsets.COOK_HEALTH_TIME;
+		if(this._getArrayRecordCount(effectOffset)>=(foodIndex+1)*2 && this._getArrayRecordCount(timeOffset)>=(foodIndex+1)*2){
+			var effect=tempFile.readF32(effectOffset+foodIndex*16),level=tempFile.readF32(effectOffset+foodIndex*16+8),duration=tempFile.readF32(timeOffset+foodIndex*16+8),names={4:'耐热',5:'耐寒',6:'防电',10:'攻击',11:'防御',12:'静音',13:'速度',16:'防火'};
+			if(names[effect] && level>0 && nameCell){
+				var label=document.createElement('span');
+				label.className='food-effect';
+				label.textContent=names[effect]+' '+level+'级'+(duration>0?' · '+Math.floor(duration/60)+':'+String(Math.floor(duration%60)).padStart(2,'0'):'');
+				var nameSpan=nameCell.querySelector('.item-name');
+				if(nameSpan && nameSpan.parentElement===nameCell)
+					nameSpan.insertAdjacentElement('afterend', label);
+				else
+					nameCell.appendChild(label);
+			}
+		}
 		var ingredients=this._getFoodIngredients(i);
 		for(var j=0; j<ingredients.length; j++){
 			var ingredient=ingredients[j];
@@ -981,6 +1069,7 @@ SavegameEditor={
 			});
 			refreshFactor();
 		}
+		this._updateItemPower(i);
 	},
 	_updateItemDeleteButton:function(i, itemRow){
 		var r=itemRow || this._getRowFromItemNumber(i);
@@ -1012,6 +1101,20 @@ SavegameEditor={
 			copyButton.setAttribute('aria-label', '复制'+itemLabel);
 		}else if(copyButton){
 			copyButton.remove();
+		}
+		var upgradeButton=actions.querySelector('.item-upgrade');
+		if(category==='clothes'){
+			if(!upgradeButton){
+				upgradeButton=button('升级', 'item-upgrade', function(){SavegameEditor.upgradeClothes(Number(this.closest('.row-items').dataset.itemIndex))});
+				upgradeButton.type='button';
+				actions.insertBefore(upgradeButton, deleteButton);
+			}
+			var next=this._getNextClothesUpgradeId(this._loadItemName(i));
+			upgradeButton.disabled=!next;
+			upgradeButton.title=next?'升级到 '+this._getItemTranslation(next).replace(/<[^>]*>/g,''):'已是最高等级';
+			upgradeButton.setAttribute('aria-label', (next?'升级':'已是最高等级，无法升级')+itemLabel);
+		}else if(upgradeButton){
+			upgradeButton.remove();
 		}
 	},
 	_createItemRow:function(i,itemCat){
@@ -1067,6 +1170,13 @@ SavegameEditor={
 		r.className+=' row-items';
 		r.dataset.itemIndex=i;
 		r.children[1].appendChild(itemNumber);
+		var dragHandle=document.createElement('span');
+		dragHandle.className='item-drag-handle';
+		dragHandle.textContent='⠿';
+		dragHandle.title='拖动调整顺序';
+		dragHandle.setAttribute('aria-label','拖动调整物品 #'+i+' 顺序');
+		r.children[1].appendChild(dragHandle);
+		this._updateItemPower(i, r);
 		this._updateMaterialSelector(i, r);
 		this._updateHeroSelector(i, r);
 		this._renderFoodIngredients(i, r);
@@ -1082,12 +1192,219 @@ SavegameEditor={
 				elements[j].id=elements[j].id.replace(/\d+$/, String(i));
 		}
 		itemRow.querySelector('.item-number').textContent='#'+i;
+		var dragHandle=itemRow.querySelector('.item-drag-handle');
+		if(dragHandle)dragHandle.setAttribute('aria-label','拖动调整物品 #'+i+' 顺序');
 		var materialSelect=itemRow.querySelector('.material-type');
 		if(materialSelect){
 			materialSelect.dataset.itemIndex=i;
 			materialSelect.setAttribute('aria-label', '修改材料类型 #'+i);
 		}
 		this._updateItemDeleteButton(i, itemRow);
+	},
+	_getItemCount:function(){
+		return document.querySelectorAll('.item-number').length;
+	},
+	_getItemIndicesForCategory:function(category){
+		var indices=[],count=this._getItemCount();
+		for(var i=0; i<count; i++){
+			if(this._getItemCategory(this._loadItemName(i))===category)
+				indices.push(i);
+		}
+		return indices;
+	},
+	_readCookingSlot:function(index){
+		var arrays=this._getCookingArrays(),slot=[];
+		for(var a=0; a<arrays.length; a++){
+			var data=arrays[a];
+			var capacity=Math.floor(this._getArrayRecordCount(data.offset)/data.records);
+			if(index>=capacity){
+				slot.push(null);
+				continue;
+			}
+			var words=[];
+			for(var r=0; r<data.records; r++)
+				words.push(tempFile.readU32(data.offset+(index*data.records+r)*8));
+			slot.push(words);
+		}
+		return slot;
+	},
+	_writeCookingSlot:function(index,slot){
+		this._clearCookingSlot(index);
+		if(!slot)
+			return;
+		var arrays=this._getCookingArrays();
+		for(var a=0; a<arrays.length; a++){
+			var data=arrays[a];
+			var capacity=Math.floor(this._getArrayRecordCount(data.offset)/data.records);
+			if(index>=capacity || !slot[a])
+				continue;
+			for(var r=0; r<data.records; r++)
+				tempFile.writeU32(data.offset+(index*data.records+r)*8,slot[a][r]);
+		}
+	},
+	_readItemRecord:function(i,category,equipmentIndex,foodIndex){
+		var record={
+			name:this._loadItemName(i),
+			quantity:tempFile.readU32(this._getItemQuantityOffset(i)),
+			equipped:typeof this.Offsets.ITEMS_EQUIPPED==='number'?tempFile.readU32(this.Offsets.ITEMS_EQUIPPED+i*8):0
+		};
+		if(this._isEquipment(record.name) && equipmentIndex<this._getModifierCapacity(category)){
+			record.modifier=tempFile.readU32(this._getModifierOffset1(category)+equipmentIndex*8);
+			record.modifierValue=tempFile.readU32(this._getModifierOffset2(category)+equipmentIndex*8);
+		}
+		if(category==='food')
+			record.cooking=this._readCookingSlot(foodIndex);
+		return record;
+	},
+	_writeItemRecord:function(i,record,category,equipmentIndex,foodIndex){
+		this._writeItemName(i,record.name);
+		tempFile.writeU32(this._getItemQuantityOffset(i),record.quantity);
+		if(typeof this.Offsets.ITEMS_EQUIPPED==='number')
+			tempFile.writeU32(this.Offsets.ITEMS_EQUIPPED+i*8,record.equipped);
+		if(this._isEquipment(record.name) && equipmentIndex<this._getModifierCapacity(category)){
+			tempFile.writeU32(this._getModifierOffset1(category)+equipmentIndex*8,record.modifier||0);
+			tempFile.writeU32(this._getModifierOffset2(category)+equipmentIndex*8,record.modifierValue||0);
+		}
+		if(category==='food')
+			this._writeCookingSlot(foodIndex,record.cooking);
+	},
+	moveItem:function(from,to,after){
+		from=Number(from);
+		to=Number(to);
+		if(!Number.isInteger(from) || !Number.isInteger(to) || from===to)
+			return false;
+		this._finishEditingItem();
+		var category=this._getItemCategory(this._loadItemName(from));
+		if(this.Constants.DELETABLE_CATEGORIES.indexOf(category)===-1 || this._getItemCategory(this._loadItemName(to))!==category)
+			return false;
+		var slots=this._getItemIndicesForCategory(category);
+		var fromPos=slots.indexOf(from),toPos=slots.indexOf(to);
+		if(fromPos<0 || toPos<0)
+			return false;
+
+		/* Commit visible edits before moving the records. */
+		this.save();
+		var records=[],equipmentIndex=0,foodIndex=0;
+		for(var i=0; i<slots.length; i++){
+			var slot=slots[i];
+			var equipment=this._isEquipment(this._loadItemName(slot));
+			records.push(this._readItemRecord(slot,category,equipmentIndex,foodIndex));
+			if(equipment)equipmentIndex++;
+			if(category==='food')foodIndex++;
+		}
+		var moved=records.splice(fromPos,1)[0];
+		var insertPos=toPos+(after?1:0);
+		if(fromPos<insertPos)insertPos--;
+		if(insertPos<0)insertPos=0;
+		if(insertPos>records.length)insertPos=records.length;
+		records.splice(insertPos,0,moved);
+
+		equipmentIndex=0;
+		foodIndex=0;
+		for(var i=0; i<slots.length; i++){
+			var record=records[i];
+			var equipment=this._isEquipment(record.name);
+			this._writeItemRecord(slots[i],record,category,equipmentIndex,foodIndex);
+			if(equipment)equipmentIndex++;
+			if(category==='food')foodIndex++;
+		}
+
+		var scrollX=window.scrollX,scrollY=window.scrollY;
+		this._loadItems();
+		this._updatePouchControls();
+		this._updateMasterSwordPreview();
+		window.scrollTo(scrollX,scrollY);
+		return true;
+	},
+	_initItemDragging:function(){
+		var self=this;
+		this._dragItemIndex=null;
+		this._dragItemCategory=null;
+		this._dragPointerId=null;
+		this._dragTargetIndex=null;
+		this._dragTargetAfter=false;
+		this._dragMoved=false;
+		function rowFromPoint(x,y){
+			var node=document.elementFromPoint(x,y);
+			return node && node.closest ? node.closest('.row-items[data-item-index]') : null;
+		}
+		document.addEventListener('pointerdown',function(e){
+			var handle=e.target && e.target.closest ? e.target.closest('.item-drag-handle') : null;
+			var itemRow=handle && handle.closest('.row-items[data-item-index]');
+			if(!itemRow || (e.pointerType==='mouse' && e.button!==0))
+				return;
+			e.preventDefault();
+			self._dragItemIndex=Number(itemRow.dataset.itemIndex);
+			self._dragItemCategory=self._getItemCategory(self._loadItemName(self._dragItemIndex));
+			self._dragPointerId=e.pointerId;
+			self._dragStartX=e.clientX;
+			self._dragStartY=e.clientY;
+			self._dragTargetIndex=null;
+			self._dragMoved=false;
+			itemRow.classList.add('dragging');
+			document.body.classList.add('item-dragging');
+			if(handle.setPointerCapture){
+				try{handle.setPointerCapture(e.pointerId);}catch(err){}
+			}
+		},{passive:false});
+		document.addEventListener('pointermove',function(e){
+			if(self._dragItemIndex===null || e.pointerId!==self._dragPointerId)
+				return;
+			if(e.pointerType==='mouse' && e.buttons===0){
+				self._clearItemDragState();
+				return;
+			}
+			if(!self._dragMoved && Math.abs(e.clientX-self._dragStartX)<3 && Math.abs(e.clientY-self._dragStartY)<3)
+				return;
+			self._dragMoved=true;
+			e.preventDefault();
+			/* Long pouches need to scroll while the pointer is held near an edge. */
+			var margin=52;
+			if(e.clientY<margin)
+				window.scrollBy(0,-Math.ceil((margin-e.clientY)/4));
+			else if(e.clientY>window.innerHeight-margin)
+				window.scrollBy(0,Math.ceil((e.clientY-(window.innerHeight-margin))/4));
+			var itemRow=rowFromPoint(e.clientX,e.clientY);
+			if(!itemRow || self._getItemCategory(self._loadItemName(Number(itemRow.dataset.itemIndex)))!==self._dragItemCategory){
+				Array.from(document.querySelectorAll('.row-items.drag-over')).forEach(function(row){row.classList.remove('drag-over');});
+				self._dragTargetIndex=null;
+				return;
+			}
+			Array.from(document.querySelectorAll('.row-items.drag-over')).forEach(function(row){
+				if(row!==itemRow)row.classList.remove('drag-over');
+			});
+			itemRow.classList.add('drag-over');
+			var rect=itemRow.getBoundingClientRect();
+			self._dragTargetAfter=e.clientY>rect.top+rect.height/2;
+			self._dragTargetIndex=Number(itemRow.dataset.itemIndex);
+		},{passive:false});
+		document.addEventListener('pointerup',function(e){
+			if(self._dragItemIndex===null || e.pointerId!==self._dragPointerId)
+				return;
+			var from=self._dragItemIndex,to=self._dragTargetIndex,after=self._dragTargetAfter,moved=self._dragMoved;
+			self._clearItemDragState();
+			if(moved && typeof to==='number')
+				self.moveItem(from,to,after);
+		});
+		document.addEventListener('pointercancel',function(){
+			self._clearItemDragState();
+		});
+		window.addEventListener('blur',function(){
+			self._clearItemDragState();
+		});
+	},
+	_clearItemDragState:function(){
+		Array.from(document.querySelectorAll('.row-items.dragging, .row-items.drag-over')).forEach(function(row){
+			row.classList.remove('dragging');
+			row.classList.remove('drag-over');
+		});
+		document.body.classList.remove('item-dragging');
+		this._dragItemIndex=null;
+		this._dragItemCategory=null;
+		this._dragPointerId=null;
+		this._dragTargetIndex=null;
+		this._dragTargetAfter=false;
+		this._dragMoved=false;
 	},
 	removeItem:function(i){
 		i=Number(i);
@@ -1109,6 +1426,13 @@ SavegameEditor={
 		if(removedHero){
 			var remainingHero=rows.some(function(row){var index=Number(row.dataset.itemIndex);return index!==i && SavegameEditor._getHeroSoulKind(SavegameEditor._loadItemName(index))===removedHero});
 			if(!remainingHero){var heroFlags=this.Constants.HERO_SOUL_FLAGS[removedHero];this._writeValueAtHash(heroFlags[0],0);this._writeValueAtHash(heroFlags[1],0);}
+		}
+		if(itemId==='Obj_WarpDLC' && !rows.some(function(row){var index=Number(row.dataset.itemIndex);return index!==i && SavegameEditor._loadItemName(index)==='Obj_WarpDLC';})){
+			this._writeValueAtHash(0xb203afcd,0);
+			var warpOffset=this._searchHash(0x51f28649);
+			if(warpOffset!==false && [0,1,2].every(function(n){return tempFile.readU32(warpOffset+n*8)===0x51f28649;}))
+				for(var w=0;w<3;w++)tempFile.writeF32(warpOffset+4+w*8,0);
+			removeTravelMedallionPins();
 		}
 		if(category==='food')
 			this._removeCookingSlot(this._getFoodItemIndex(i));
@@ -1193,6 +1517,21 @@ SavegameEditor={
 		itemRow.scrollIntoView({block:'nearest', behavior:'smooth'});
 	},
 
+	_getNewItemQuantity:function(index,category,itemId){
+		if(category==='clothes')
+			return 0;
+		if(this._isEquipment(itemId))
+			return 100;
+		var value=1;
+		for(var j=index-1;j>=0;j--){
+			var id=this._loadItemName(j);
+			if(!id || this._getItemCategory(id)!==category || this._isEquipment(id) || this._getItemCategory(id)==='clothes')
+				continue;
+			value=tempFile.readU32(this._getItemQuantityOffset(j));
+			break;
+		}
+		return Math.min(value,this._getItemMaximumQuantity(itemId));
+	},
 	addItem:function(){
 		this._finishEditingItem();
 		var i=0;
@@ -1212,6 +1551,10 @@ SavegameEditor={
 				var availableOther=this._getAvailableOtherIds(-1);
 				if(!availableOther.length){MarcDialogs.alert('所有可添加的重要物品已存在。');return;}
 				itemNameId=availableOther[0];
+			}else if(currentTab==='clothes'){
+				var availableClothes=this._getAvailableClothesIds(-1);
+				if(!availableClothes.length){MarcDialogs.alert('所有防具套组都已拥有，无法再添加；可使用每行的升级按钮提升等级。');return;}
+				itemNameId=availableClothes[0];
 			}else if(this._getItemCategory(this.selectItem.value)===currentTab){
 				do{this.selectItem.selectedIndex++;}while(this.selectItem.selectedIndex>=0 && this.selectItem.selectedOptions[0].disabled);
 				if(this._getItemCategory(this.selectItem.value)!==currentTab || this.selectItem.value==='')
@@ -1222,15 +1565,28 @@ SavegameEditor={
 			itemNameId=itemNameId || this.selectItem.value;
 			var category=this._getItemCategory(itemNameId);
 			if(this._isEquipment(itemNameId) && !this._canAddEquipment(itemNameId)){
-				MarcDialogs.alert('该类别的装备栏已满，请先删除一件装备。');
-				return;
+				if(category==='bows'){
+					/* Arrows share the bow tab but do not consume bow slots. When
+					   every bow slot is used, start with an arrow that is not in
+					   the save yet instead of blocking the add flow. */
+					itemNameId=this._getMissingArrowId();
+					if(!itemNameId){
+						MarcDialogs.alert('弓装备栏已满；所有箭矢类型都已存在，请直接修改现有箭矢的数量。');
+						return;
+					}
+					category=this._getItemCategory(itemNameId);
+				}else{
+					MarcDialogs.alert('该类别的装备栏已满，请先删除一件装备。');
+					return;
+				}
 			}
 			this._writeItemName(i,itemNameId);
+			tempFile.writeU32(this._getItemQuantityOffset(i),this._getNewItemQuantity(i,category,itemNameId));
 			if(category==='food')
 				this._clearCookingSlot(this._getFoodItemIndex(i));
 			if(typeof this.Offsets.ITEMS_EQUIPPED==='number')
 				tempFile.writeU32(this.Offsets.ITEMS_EQUIPPED+i*8, 0);
-			var row=this._createItemRow(i, false);
+			var row=this._createItemRow(i, category);
 			document.getElementById('container-'+this._getItemCategory(itemNameId)).appendChild(row);
 
 			this._appendItemModifiers(i, 0, 0);
@@ -1244,12 +1600,53 @@ SavegameEditor={
 		}
 	},
 
-	_setItemSelectorCategory:function(category){
+	_setItemSelectorCategory:function(category,exceptIndex,filterClothesGroups){
 		var selector=this.selectItem;
+		this._clearAddCategoryFilter();
+		this._clearClothesSelectorFilter();
 		Object.keys(selector.categories).forEach(function(id){
 			var group=selector.categories[id];
 			if(!category || id===category)selector.appendChild(group);
 			else group.remove();
+		});
+		if(category){
+			/* Also disable cross-category options, so a restored group can never
+			   offer an item from another tab while adding. */
+			Object.keys(selector.categories).forEach(function(id){
+				if(id===category)return;
+				Array.from(selector.categories[id].querySelectorAll('option')).forEach(function(option){
+					if(!option.disabled){
+						option.disabled=true;
+						option.dataset.addCategoryFiltered='1';
+					}
+				});
+			});
+		}
+		if(category==='clothes' && filterClothesGroups)
+			this._filterClothesSelectorOptions(exceptIndex);
+	},
+	_clearAddCategoryFilter:function(){
+		if(!this.selectItem)return;
+		Array.from(this.selectItem.querySelectorAll('option[data-add-category-filtered]')).forEach(function(option){
+			option.disabled=false;
+			delete option.dataset.addCategoryFiltered;
+		});
+	},
+	_filterClothesSelectorOptions:function(exceptIndex){
+		var keep={};
+		this._getAvailableClothesIds(exceptIndex).forEach(function(id){keep[id]=true});
+		Array.from(this.selectItem.categories.clothes.children).forEach(function(option){
+			if(!keep[option.value] && !option.disabled){
+				option.disabled=true;
+				option.dataset.clothesFiltered='1';
+			}
+		});
+	},
+	_clearClothesSelectorFilter:function(){
+		if(!this.selectItem)return;
+		Array.from(this.selectItem.querySelectorAll('option[data-clothes-filtered]')).forEach(function(option){
+			option.disabled=false;
+			delete option.dataset.clothesFiltered;
 		});
 	},
 	editItem:function(i, adding){
@@ -1264,7 +1661,10 @@ SavegameEditor={
 		this._filterSharedMaterialOptions(i);
 		var category=this._getItemCategory(this._loadItemName(i));
 		if(category==='other')this._filterSharedOtherOptions(i);
-		this._setItemSelectorCategory(adding && ['weapons','bows','shields','food','other'].indexOf(category)!==-1 ? category : null);
+		/* Keep the name dropdown inside the current tab, both while adding and
+		   while editing. Reopening a just-added row must not bring back items
+		   from other tabs. */
+		this._setItemSelectorCategory(['weapons','bows','shields','clothes','food','other'].indexOf(category)!==-1 ? category : null, i, adding);
 		currentEditingItem=i;
 		this._addingItemIndex=adding?i:null;
 		var heroSelector=this._getRowFromItemNumber(i).querySelector('.hero-type');
@@ -1303,6 +1703,19 @@ SavegameEditor={
 			MarcDialogs.alert('该材料已存在，请选择其他材料类型。');
 			return;
 		}
+		if(newCat==='clothes' && nameId!==oldId){
+			var clothesGroup=this._getClothesGroupName(nameId),duplicate=false;
+			for(var c=0;c<this.Constants.MAX_ITEMS;c++){
+				var otherId=this._loadItemName(c);
+				if(!otherId)break;
+				if(c!==i && this._getItemCategory(otherId)==='clothes' && this._getClothesGroupName(otherId)===clothesGroup){duplicate=true;break;}
+			}
+			if(duplicate){
+				document.getElementById('item-name'+i).innerHTML=this._getItemTranslation(oldId);
+				MarcDialogs.alert('该套防具已存在，请使用列表中的升级按钮提升等级。');
+				return;
+			}
+		}
 		if(newCat==='other' && nameId!==oldId && this._getAvailableOtherIds(i).indexOf(nameId)===-1){
 			var heroSelector=this._getRowFromItemNumber(i).querySelector('.hero-type');
 			if(heroSelector)heroSelector.value=oldId;
@@ -1333,6 +1746,7 @@ SavegameEditor={
 		}
 		document.getElementById('item-name'+i).innerHTML=this._getItemTranslation(nameId);
 		BOTW_Icons.setIcon(document.getElementById('icon'+i), nameId);
+		this._updateItemPower(i);
 		if(valueInput)this._configureItemValueInput(valueInput,nameId,oldRawValue);
 		if(oldCat!==newCat || this._isEquipment(oldId)!==this._isEquipment(nameId)){
 			this._getRowFromItemNumber(i).children[2].innerHTML='';
@@ -1347,6 +1761,209 @@ SavegameEditor={
 		this._updatePouchControls();
 		this._updateMasterSwordPreview();
 	},
+	_parseClothesName:function(name){
+		var stars=(name.match(/★/g)||[]).length;
+		var group=name.replace(/★/g,'').replace(/\s+/g,' ').replace(/\s+\[/g,' [').trim();
+		return {group:group,stars:stars};
+	},
+	_getClothesGroups:function(){
+		if(this._clothesGroups)return this._clothesGroups;
+		var self=this;
+		var catalog=BOTW_Data.Translations.find(function(group){return group.id==='clothes'}).items;
+		var groups={};
+		Object.keys(catalog).forEach(function(id){
+			var parsed=self._parseClothesName(catalog[id]);
+			(groups[parsed.group]=groups[parsed.group]||[]).push({id:id,stars:parsed.stars});
+		});
+		Object.keys(groups).forEach(function(name){
+			groups[name].sort(function(a,b){return a.stars-b.stars || (a.id<b.id?-1:1)});
+		});
+		return this._clothesGroups=groups;
+	},
+	_getClothesGroupName:function(itemId){
+		var group=BOTW_Data.Translations.find(function(entry){return entry.id==='clothes'});
+		var name=group && group.items[itemId];
+		return name?this._parseClothesName(name).group:itemId;
+	},
+	_getClothesUpgradeId:function(itemId){
+		var groups=this._getClothesGroups();
+		var chain=groups[this._getClothesGroupName(itemId)];
+		if(!chain)return null;
+		var current=null;
+		for(var i=0;i<chain.length;i++)
+			if(chain[i].id===itemId){current=chain[i];break;}
+		if(!current)return null;
+		var top=chain[chain.length-1];
+		return top.stars>current.stars?top.id:null;
+	},
+	_getNextClothesUpgradeId:function(itemId){
+		var chain=this._getClothesGroups()[this._getClothesGroupName(itemId)];
+		if(!chain)return null;
+		for(var i=0;i<chain.length;i++)
+			if(chain[i].id===itemId)return i+1<chain.length?chain[i+1].id:null;
+		return null;
+	},
+	_getClothesStars:function(itemId){
+		var group=BOTW_Data.Translations.find(function(entry){return entry.id==='clothes'});
+		var name=group && group.items[itemId];
+		return name?this._parseClothesName(name).stars:0;
+	},
+	_getAvailableClothesIds:function(exceptIndex){
+		var groups=this._getClothesGroups();
+		var used={};
+		for(var i=0;i<this.Constants.MAX_ITEMS;i++){
+			var id=this._loadItemName(i);
+			if(!id)break;
+			if(i!==exceptIndex && this._getItemCategory(id)==='clothes')
+				used[this._getClothesGroupName(id)]=true;
+		}
+		return Object.keys(groups).filter(function(name){return !used[name]}).map(function(name){return groups[name][0].id});
+	},
+	_compactItemRecord:function(index,count){
+		var offsets=[this.Offsets.ITEMS_QUANTITY,this.Offsets.ITEMS_EQUIPPED];
+		for(var j=index;j<count-1;j++){
+			this._writeItemName(j,this._loadItemName(j+1));
+			for(var v=0;v<offsets.length;v++)
+				if(typeof offsets[v]==='number')
+					tempFile.writeU32(offsets[v]+j*8,tempFile.readU32(offsets[v]+(j+1)*8));
+		}
+		this._writeItemName(count-1,'');
+		for(var v=0;v<offsets.length;v++)
+			if(typeof offsets[v]==='number')
+				tempFile.writeU32(offsets[v]+(count-1)*8,0);
+	},
+	_dedupeClothes:function(){
+		var count=0;
+		for(var i=0;i<this.Constants.MAX_ITEMS;i++){
+			if(!this._loadItemName(i))break;
+			count++;
+		}
+		var keep={},remove=[];
+		for(var i=0;i<count;i++){
+			var id=this._loadItemName(i);
+			if(this._getItemCategory(id)!=='clothes')continue;
+			var groupName=this._getClothesGroupName(id),stars=this._getClothesStars(id);
+			if(!keep[groupName])
+				keep[groupName]={index:i,stars:stars};
+			else if(stars>keep[groupName].stars){
+				remove.push(keep[groupName].index);
+				keep[groupName]={index:i,stars:stars};
+			}else{
+				remove.push(i);
+			}
+		}
+		remove.sort(function(a,b){return b-a});
+		for(var r=0;r<remove.length;r++)
+			this._compactItemRecord(remove[r],count--);
+	},
+	_addAllClothes:function(usedGroups){
+		var groups=this._getClothesGroups();
+		var candidates=[];
+		Object.keys(groups).forEach(function(name){
+			if(!usedGroups[name])
+				candidates.push(groups[name][0].id);
+		});
+		return candidates;
+	},
+	upgradeClothes:function(i){
+		i=Number(i);
+		if(!Number.isInteger(i))return;
+		this._finishEditingItem();
+		var itemId=this._loadItemName(i);
+		if(this._getItemCategory(itemId)!=='clothes')return;
+		var target=this._getNextClothesUpgradeId(itemId);
+		if(!target)return;
+		this.save();
+		this._writeItemName(i,target);
+		var name=document.getElementById('item-name'+i);
+		if(name)name.innerHTML=this._getItemTranslation(target);
+		var icon=document.getElementById('icon'+i);
+		if(icon)BOTW_Icons.setIcon(icon,target,tempFile.readU32(this._getItemQuantityOffset(i)));
+		this._updateItemDeleteButton(i);
+	},
+	upgradeAllClothes:function(){
+		this._finishEditingItem();
+		var upgrades=[];
+		var skipped=0;
+		var total=document.querySelectorAll('.item-number').length;
+		for(var i=0;i<total;i++){
+			var id=this._loadItemName(i);
+			if(this._getItemCategory(id)!=='clothes')continue;
+			var target=this._getClothesUpgradeId(id);
+			if(target)upgrades.push({index:i,from:id,to:target});
+			else skipped++;
+		}
+		if(!upgrades.length){
+			MarcDialogs.alert('没有可继续升级的防具。');
+			return;
+		}
+		this.save();
+		for(var j=0;j<upgrades.length;j++)
+			this._writeItemName(upgrades[j].index,upgrades[j].to);
+		this._loadItems();
+		MarcDialogs.alert('已升级 '+upgrades.length+' 件防具，'+skipped+' 件无法继续升级，已跳过。');
+	},
+	setAllMaterialQuantities:function(){
+		this._finishEditingItem();
+		var field=document.getElementById('number-materials-bulk');
+		var requested=parseInt(field.value,10);
+		if(!isFinite(requested) || requested<0){
+			MarcDialogs.alert('请输入 0 到 999 之间的材料数量。');
+			field.focus();
+			return;
+		}
+		var capped=requested>999;
+		requested=Math.min(999,requested);
+		this.save();
+		var count=0,adjusted=0;
+		for(var i=0;i<this.Constants.MAX_ITEMS;i++){
+			var id=this._loadItemName(i);
+			if(!id)break;
+			if(this._getItemCategory(id)!=='materials')continue;
+			var max=this._getItemMaximumQuantity(id);
+			var value=Math.min(requested,max);
+			if(value!==requested)adjusted++;
+			tempFile.writeU32(this._getItemQuantityOffset(i),value);
+			var input=document.getElementById('number-item'+i);
+			if(input){input.maxValue=max;input.value=String(value);}
+			count++;
+		}
+		field.value=String(requested);
+		if(!count){
+			MarcDialogs.alert('材料栏中没有材料，请先添加材料。');
+			return;
+		}
+		var message='已设置 '+count+' 种已有材料的数量为 '+requested+'。';
+		if(adjusted)message+='其中 '+adjusted+' 种受存档上限限制。';
+		if(capped)message+='输入超过单种上限，已按 999 写入。';
+		MarcDialogs.alert(message);
+	},
+	unlockAllQuests:function(kind){
+		var self=this;
+		var main=kind==='main';
+		var apply=function(){
+			var result=self._writeHashNames(main?BOTW_QUESTS.MAIN:BOTW_QUESTS.SIDE,1);
+			var groups=main?BOTW_QUESTS.MAIN_GROUPS:BOTW_QUESTS.SIDE_GROUPS;
+			var label=main?'情节挑战':'迷你挑战';
+			var message='已解锁 '+groups+' 项'+label+'，写入 '+result.present+' 个状态标记。';
+			if(result.missing)message+='存档中缺少 '+result.missing+' 个对应记录，已跳过（可能是未安装 DLC 或存档版本不同）。';
+			MarcDialogs.alert(message+'请在游戏中打开冒险日志确认。');
+		};
+		if(main)
+			MarcDialogs.confirm('解锁所有情节挑战会写入主线通关状态，可能影响通关后的世界（例如城堡与血月状态）。请先备份存档。继续？',apply);
+		else
+			apply();
+	},
+	unlockAllMemories:function(){
+		var names=['IsRepair_MemoryPhoto_013'];
+		for(var i=0;i<=13;i++)
+			names.push('IsGet_MemoryPhoto_'+('000'+i).slice(-3));
+		var result=this._writeHashNames(names,1);
+		var message='已解锁回忆照片记录，写入 '+result.present+' 个状态标记。';
+		if(result.missing)message+='存档中缺少 '+result.missing+' 个对应记录，已跳过。';
+		MarcDialogs.alert(message+'请在游戏中打开希卡之石相册确认。');
+	},
+
 	_updateBulkButtons:function(){
 		['clothes','materials'].forEach(function(category){
 			var field=document.getElementById('add-all-'+category);
@@ -1357,14 +1974,17 @@ SavegameEditor={
 		if(category!=='clothes' && category!=='materials')return;
 		this._finishEditingItem();
 		var used={};
+		var usedGroups={};
 		var count=0;
 		var total=document.querySelectorAll('.item-number').length;
 		for(var i=0;i<total;i++){
 			var id=this._loadItemName(i);
-			if(this._getItemCategory(id)===category){used[category==='materials'?this._getMaterialTypeKey(id):id]=true;count++;}
+			if(this._getItemCategory(id)!==category)continue;
+			if(category==='materials')used[this._getMaterialTypeKey(id)]=true;
+			else usedGroups[this._getClothesGroupName(id)]=true;
+			count++;
 		}
-		var catalog=BOTW_Data.Translations.find(function(group){return group.id===category}).items;
-		var candidates=category==='materials'?this._getAvailableMaterialIds(-1):Object.keys(catalog).filter(function(id){return !used[id]});
+		var candidates=category==='materials'?this._getAvailableMaterialIds(-1):this._addAllClothes(usedGroups);
 		var limit=category==='clothes'?100:160;
 		var capacity=Math.max(0,Math.min(limit-count,this.Constants.MAX_ITEMS-total));
 		var selected=candidates.slice(0,capacity);
@@ -1426,11 +2046,103 @@ SavegameEditor={
 			this._writeString64(this.Offsets.HORSE_REINS, val, i);
 	},
 	setHorseType:function(i,val){
-		if(currentEditingItem<6){
+		if(i<6){
 			this._writeString64(this.Offsets.HORSE_TYPES, val, i);
 			/* fix mane */
 			this._writeString64(this.Offsets.HORSE_MANES, (val==='GameRomHorse00L'?'Horse_Link_Mane_00L':'Horse_Link_Mane'), i);
+			this._updateHorseRows();
 		}
+	},
+	_getHorseCount:function(){
+		var count=0;
+		for(var i=0;i<5;i++)
+			if(this._readString64(this.Offsets.HORSE_TYPES,i))count++;
+		return count;
+	},
+	_getHorsePositionOffset:function(){
+		if(typeof this.Offsets.HORSE_POS==='number')return this.Offsets.HORSE_POS;
+		if(typeof this.Offsets.HORSE_POSITION==='number')return this.Offsets.HORSE_POSITION;
+		return null;
+	},
+	_getHorsePosition:function(){
+		var offset=this._getHorsePositionOffset();
+		if(offset===null)return null;
+		var position=[tempFile.readF32(offset),tempFile.readF32(offset+8),tempFile.readF32(offset+16)];
+		return position.every(Number.isFinite)?position:null;
+	},
+	_writeHorsePosition:function(x,y,z){
+		[this.Offsets.HORSE_POS,this.Offsets.HORSE_POSITION].forEach(function(offset){
+			if(typeof offset!=='number')return;
+			tempFile.writeF32(offset,x);tempFile.writeF32(offset+8,y);tempFile.writeF32(offset+16,z);
+		});
+		setValue('pos-x-horse',x);setValue('pos-y-horse',y);setValue('pos-z-horse',z);
+	},
+	_getActiveHorseIndex:function(){
+		var active=typeof this.Offsets.HORSE_ACTIVE_INDEX==='number'?tempFile.readU32(this.Offsets.HORSE_ACTIVE_INDEX):0;
+		if(active<5 && this._readString64(this.Offsets.HORSE_TYPES,active))return active;
+		for(var i=0;i<5;i++)
+			if(this._readString64(this.Offsets.HORSE_TYPES,i))return i;
+		return -1;
+	},
+	_setActiveHorse:function(i){
+		if(i<0 || i>4 || !this._readString64(this.Offsets.HORSE_TYPES,i))return false;
+		if(typeof this.Offsets.HORSE_ACTIVE_INDEX==='number')tempFile.writeU32(this.Offsets.HORSE_ACTIVE_INDEX,i);
+		this._updateHorseRows();
+		return true;
+	},
+	_updateHorseRows:function(){
+		var count=this._getHorseCount(),active=this._getActiveHorseIndex(),available=typeof this.Offsets.HORSE_TYPES==='number';
+		for(var i=0;i<6;i++){
+			var type=available?this._readString64(this.Offsets.HORSE_TYPES,i):'';
+			var row=document.getElementById('row-horse'+i);
+			if(row){
+				row.style.visibility=type?'visible':'hidden';
+				row.classList.toggle('active-horse',i===active && !!type);
+			}
+			var mapButton=document.getElementById('horse-map-'+i);
+			if(mapButton)mapButton.hidden=!type;
+		}
+		var summary=document.getElementById('horse-summary');
+		if(summary)summary.textContent=available?'当前存档已有 '+count+' 匹马（最多 5 匹）':'当前存档缺少马匹数据';
+		var addButton=document.getElementById('add-horse-button');
+		if(addButton){
+			addButton.disabled=!available||count>=5;
+			addButton.title=!available?'当前存档缺少马匹数据':(count>=5?'马匹栏已满（最多 5 匹）':'添加一匹新马');
+		}
+	},
+	addHorse:function(){
+		this._finishEditingItem();
+		if(typeof this.Offsets.HORSE_TYPES!=='number'){MarcDialogs.alert('当前存档缺少马匹数据，无法添加。');return;}
+		var index=-1;
+		for(var i=0;i<5;i++)
+			if(!this._readString64(this.Offsets.HORSE_TYPES,i)){index=i;break;}
+		if(index<0){MarcDialogs.alert('马匹栏已满，最多只能拥有 5 匹马。');return;}
+		var name='Horse '+(index+1);
+		this._writeString64(this.Offsets.HORSE_TYPES,'GameRomHorse00',index);
+		this._writeString64(this.Offsets.HORSE_MANES,'Horse_Link_Mane',index);
+		this._writeString64(this.Offsets.HORSE_NAMES,name,index);
+		this._writeString64(this.Offsets.HORSE_SADDLES,'GameRomHorseSaddle_00',index);
+		this._writeString64(this.Offsets.HORSE_REINS,'GameRomHorseReins_00',index);
+		if(typeof this.Offsets.HORSE_BONDS==='number')tempFile.writeF32(this.Offsets.HORSE_BONDS+index*8,0);
+		setValue('horse'+index+'-type','GameRomHorse00');
+		setValue('horse'+index+'-name',name);
+		setValue('horse'+index+'-saddles','GameRomHorseSaddle_00');
+		setValue('horse'+index+'-reins','GameRomHorseReins_00');
+		if(typeof this.Offsets.HORSE_ACTIVE_INDEX==='number' && !this._readString64(this.Offsets.HORSE_TYPES,tempFile.readU32(this.Offsets.HORSE_ACTIVE_INDEX)))
+			tempFile.writeU32(this.Offsets.HORSE_ACTIVE_INDEX,index);
+		this._updateHorseRows();
+	},
+	editHorseOnMap:function(i){
+		this._finishEditingItem();
+		i=Number(i);
+		if(!Number.isInteger(i))i=this._getActiveHorseIndex();
+		if(i<0 || i>4 || !this._readString64(this.Offsets.HORSE_TYPES,i)){
+			MarcDialogs.alert('请先添加或选择一匹马。');
+			return;
+		}
+		this._setActiveHorse(i);
+		showTab('map');
+		if(window.BOTWMap && BOTWMap.openHorse)BOTWMap.openHorse(i);
 	},
 
 	_arrayToSelectOpts:function(arr){
@@ -1504,12 +2216,13 @@ SavegameEditor={
 			if(['30','40','50','60'].indexOf(this.value)>=0){
 				var custom=this.querySelector('option[data-custom]');
 				if(custom)custom.remove();
-				this.dataset.dirty='1';self._updateMasterSwordPreview();
+				this.dataset.dirty='1';self._updateEquipmentPowers();self._updateMasterSwordPreview();
 			}
 		}, false);
 		Object.keys(this.Constants.POUCH_LIMITS).forEach(function(category){
 			document.getElementById('select-pouch-'+category).addEventListener('change', function(){self._onPouchChange(category)}, false);
 		});
+		this._initItemDragging();
 		this.selectItem=document.createElement('select');
 		this.selectItem.addEventListener('blur', function(){
 			SavegameEditor._finishEditingItem();
@@ -1629,6 +2342,7 @@ SavegameEditor={
 		var categories=['weapons','bows','shields','clothes','materials','food','other'];
 		for(var c=0; c<categories.length; c++)
 			empty('container-'+categories[c]);
+		this._dedupeClothes();
 		this._collectModifierOptions();
 		for(var i=0; i<this.Constants.MAX_ITEMS; i++){
 			var itemId=this._loadItemName(i);
@@ -1659,8 +2373,38 @@ SavegameEditor={
 		/* 准备编辑器 */
 		setValue('rupees', tempFile.readU32(this.Offsets.RUPEES));
 		setValue('mons', tempFile.readU32(this.Offsets.MONS));
-		setValue('max-hearts', tempFile.readU32(this.Offsets.MAX_HEARTS));
+		var maxHearts=tempFile.readU32(this.Offsets.MAX_HEARTS);
+		setValue('max-hearts', maxHearts);
 		setValue('max-stamina', tempFile.readU32(this.Offsets.MAX_STAMINA));
+
+		var currentHeartsRow=document.getElementById('row-current-hearts');
+		var currentHeartsField=document.getElementById('number-current-hearts');
+		if(typeof this.Offsets.CURRENT_HEARTS==='number'){
+			var currentHearts=Math.min(tempFile.readU32(this.Offsets.CURRENT_HEARTS),maxHearts);
+			currentHeartsField.max=String(maxHearts/4);
+			currentHeartsField.value=String(currentHearts/4);
+			currentHeartsRow.style.display='flex';
+		}else{
+			currentHeartsRow.style.display='none';
+		}
+		var currentStaminaRow=document.getElementById('row-current-stamina');
+		var currentStaminaField=document.getElementById('number-current-stamina');
+		if(typeof this.Offsets.STAMINA_CURRENT==='number'){
+			var maxStaminaValue=tempFile.readF32(this.Offsets.MAX_STAMINA);
+			var currentStamina=Math.max(0,Math.min(tempFile.readF32(this.Offsets.STAMINA_CURRENT),maxStaminaValue));
+			currentStaminaField.max=String(maxStaminaValue/1000);
+			currentStaminaField.value=String(Math.round(currentStamina/10)/100);
+			currentStaminaRow.style.display='flex';
+		}else{
+			currentStaminaRow.style.display='none';
+		}
+		document.getElementById('select-max-hearts').onchange=function(){
+			currentHeartsField.max=String(Number(this.value)/4);
+		};
+		var editor=this;
+		document.getElementById('select-max-stamina').onchange=function(){
+			currentStaminaField.max=String(editor._staminaBitsToValue(this.value)/1000);
+		};
 
 		setValue('relic-gerudo', tempFile.readU32(this.Offsets.RELIC_GERUDO));
 		setValue('relic-goron', tempFile.readU32(this.Offsets.RELIC_GORON));
@@ -1703,9 +2447,16 @@ SavegameEditor={
 		setValue('pos-map',map)
 		setValue('pos-maptype',mapType)
 
-		setValue('pos-x-horse', tempFile.readF32(this.Offsets.HORSE_POSITION));
-		setValue('pos-y-horse', tempFile.readF32(this.Offsets.HORSE_POSITION+8));
-		setValue('pos-z-horse', tempFile.readF32(this.Offsets.HORSE_POSITION+16));
+		var horsePosition=this._getHorsePosition();
+		if(horsePosition){
+			setValue('pos-x-horse',horsePosition[0]);
+			setValue('pos-y-horse',horsePosition[1]);
+			setValue('pos-z-horse',horsePosition[2]);
+		}else{
+			setValue('pos-x-horse',0);
+			setValue('pos-y-horse',0);
+			setValue('pos-z-horse',0);
+		}
 
 
 		/* map pins */
@@ -1735,6 +2486,7 @@ SavegameEditor={
 				get('row-horse'+i).style.visibility='hidden';
 			}
 		}
+		this._updateHorseRows();
 
 		showTab('home');
 	},
@@ -1749,7 +2501,23 @@ SavegameEditor={
 		tempFile.writeU32(this.Offsets.RUPEES, getValue('rupees'));
 		tempFile.writeU32(this.Offsets.MONS, getValue('mons'));
 		tempFile.writeU32(this.Offsets.MAX_HEARTS, getValue('max-hearts'));
+		if(typeof this.Offsets.CURRENT_HEARTS==='number'){
+			var maxHearts=getValue('max-hearts');
+			var currentHearts=parseFloat(document.getElementById('number-current-hearts').value);
+			if(!isFinite(currentHearts))
+				currentHearts=maxHearts/4;
+			currentHearts=Math.max(0,Math.min(maxHearts,Math.round(currentHearts*4)));
+			tempFile.writeU32(this.Offsets.CURRENT_HEARTS, currentHearts);
+		}
 		tempFile.writeU32(this.Offsets.MAX_STAMINA, getValue('max-stamina'));
+		if(typeof this.Offsets.STAMINA_CURRENT==='number'){
+			var maxStaminaValue=tempFile.readF32(this.Offsets.MAX_STAMINA);
+			var currentStamina=parseFloat(document.getElementById('number-current-stamina').value);
+			if(!isFinite(currentStamina))
+				currentStamina=maxStaminaValue/1000;
+			currentStamina=Math.max(0,Math.min(maxStaminaValue,currentStamina*1000));
+			tempFile.writeF32(this.Offsets.STAMINA_CURRENT, currentStamina);
+		}
 
 		tempFile.writeU32(this.Offsets.RELIC_GERUDO, getValue('relic-gerudo'));
 		tempFile.writeU32(this.Offsets.RELIC_GORON, getValue('relic-goron'));
@@ -1781,9 +2549,7 @@ SavegameEditor={
 		this._writeString(this.Offsets.MAP, getValue('pos-map'))
 		this._writeString(this.Offsets.MAPTYPE, getValue('pos-maptype'))
 
-		tempFile.writeF32(this.Offsets.HORSE_POSITION, getValue('pos-x-horse'));
-		tempFile.writeF32(this.Offsets.HORSE_POSITION+8, getValue('pos-y-horse'));
-		tempFile.writeF32(this.Offsets.HORSE_POSITION+16, getValue('pos-z-horse'));
+		this._writeHorsePosition(getValue('pos-x-horse'),getValue('pos-y-horse'),getValue('pos-z-horse'));
 
 
 		/* ITEMS */
@@ -2039,6 +2805,16 @@ function setCompendiumToStock(){
 
 var mapPinCount = 0;
 var MAX_MAP_PINS = 100;
+function removeTravelMedallionPins(){
+	if(typeof SavegameEditor.Offsets.MapApp_MapIconNo!=='number'||typeof SavegameEditor.Offsets.MapApp_MapIconPos!=='number')return;
+	var types=[],positions=[];
+	iterateMapPins(function(value,offset){types.push({value:value,offset:offset});return true;});
+	iterateMapPinLocations(function(value,offset){positions.push({raw:tempFile.readU32(offset),offset:offset});return true;});
+	if(positions.length!==types.length*3 || !types.some(function(pin){return pin.value===42;}))return;
+	var keep=[];types.forEach(function(pin,i){if(pin.value!==0xffffffff && pin.value!==42)keep.push({value:pin.value,raw:positions.slice(i*3,i*3+3).map(function(p){return p.raw;})});});
+	types.forEach(function(pin,i){var entry=keep[i];tempFile.writeU32(pin.offset,entry?entry.value:0xffffffff);for(var j=0;j<3;j++){var pos=positions[i*3+j];if(entry)tempFile.writeU32(pos.offset,entry.raw[j]);else tempFile.writeF32(pos.offset,j===0?-100000:0);}});
+	loadMapPins();
+}
 function loadMapPins(){
 	// Read Pin Types
 	// 读取引脚类型

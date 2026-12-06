@@ -35,6 +35,8 @@
     <link type="text/css" rel="stylesheet" href="css/var.css" media="all"/>
     <!-- js库 -->
     <script type="text/javascript" src="js/savegame-editor.js"></script>
+    <script type="text/javascript" src="js/zelda-botw.quests.js"></script>
+    <script type="text/javascript" src="js/zelda-botw.equipment.js"></script>
     <script type="text/javascript" src="js/zelda-botw.js"></script>
     <script type="text/javascript" src="js/zelda-botw.clipboard.js"></script>
     <script type="text/javascript" src="js/zelda-botw.data.js"></script>
@@ -237,6 +239,20 @@
                 </select>
             </div>
         </div>
+        <!-- 当前心心 -->
+        <div class="row row-items" id="row-current-hearts">
+            <div class="seven columns"><label for="number-current-hearts">当前心心</label><span class="home-setting-detail">按颗计算，可填 0.25 的倍数；保存时不会超过最大心心。</span></div>
+            <div class="two columns w200">
+                <input id="number-current-hearts" class="text-right full-width" type="number" min="0" step="0.25"/>
+            </div>
+        </div>
+        <!-- 当前耐力 -->
+        <div class="row row-items" id="row-current-stamina">
+            <div class="seven columns"><label for="number-current-stamina">当前耐力</label><span class="home-setting-detail">按圈计算，可填小数；保存时不会超过最大耐力。</span></div>
+            <div class="two columns w200">
+                <input id="number-current-stamina" class="text-right full-width" type="number" min="0" step="0.01"/>
+            </div>
+        </div>
         <!-- 坐标 (需要内存编辑器) -->
         <h3 class="border-green">坐标</h3>
         <div class="row row-items">
@@ -328,7 +344,11 @@
         <div class="row row-items"><div class="seven columns">村镇（现有地点数据）</div><div class="five row columns text-right"><button onclick="visitLocationGroup('towns')">访问所有</button><button onclick="clearLocationGroup('towns')">清除访问</button><button onclick="pinLocationGroup('towns')">将图钉添加到地图</button><button onclick="removeGroupPins('towns')">移除图钉</button></div></div>
         <div class="row row-items"><div class="seven columns">神兽地点</div><div class="five row columns text-right"><button onclick="visitLocationGroup('beasts')">访问所有</button><button onclick="clearLocationGroup('beasts')">清除访问</button><button onclick="pinLocationGroup('beasts')">将图钉添加到地图</button><button onclick="removeGroupPins('beasts')">移除图钉</button></div></div>
         <div class="row row-items"><div class="seven columns">其他地点</div><div class="five row columns text-right"><button onclick="visitLocationGroup('other')">访问所有</button><button onclick="clearLocationGroup('other')">清除访问</button><button onclick="pinLocationGroup('other')">将图钉添加到地图</button><button onclick="removeGroupPins('other')">移除图钉</button></div></div>
-        <div class="row row-items"><div class="seven columns">神庙（含存档中的 DLC 标记）</div><div class="five row columns text-right"><button onclick="visitLocationGroup('shrines')">访问所有</button><button onclick="clearLocationGroup('shrines')">清除访问</button><button onclick="pinLocationGroup('shrines')">将图钉添加到地图</button><button onclick="removeGroupPins('shrines')">移除图钉</button><button onclick="openAllShrines()">开启传送点</button><button onclick="closeAllShrines()">关闭传送点</button></div></div>
+        <h3 class="border-green">任务与回忆</h3>
+        <p class="home-setting-detail">以下按钮会把冒险日志中的任务标记为已完成；存档中不存在的记录（例如未安装 DLC 或版本不同）会自动跳过。修改前请备份存档。</p>
+        <div class="row row-items"><div class="seven columns">迷你挑战<span class="home-setting-detail">支线任务，包含 DLC 与怪物商人徽章任务。</span></div><div class="five row columns text-right"><button onclick="SavegameEditor.unlockAllQuests('side')">解锁所有迷你挑战</button></div></div>
+        <div class="row row-items"><div class="seven columns">情节挑战<span class="home-setting-detail">本篇主线与 DLC「英杰们的诗篇」；会写入通关状态。</span></div><div class="five row columns text-right"><button onclick="SavegameEditor.unlockAllQuests('main')">解锁所有情节挑战</button></div></div>
+        <div class="row row-items"><div class="seven columns">回忆<span class="home-setting-detail">解锁相册中的全部回忆照片，并写入第 13 段回忆的修复标记。</span></div><div class="five row columns text-right"><button onclick="SavegameEditor.unlockAllMemories()">解锁所有回忆</button></div></div>
         <!-- 清除图钉 -->
         <div class="row row-items">
             <div class="seven columns">地图图钉</div>
@@ -434,13 +454,14 @@
     <div id="tab-clothes" class="inventory-tab">
         <h3>防具</h3>
         <div class="inventory-list"><div id="container-clothes"></div></div>
-        <div class="text-center"><button id="add-all-clothes" onclick="SavegameEditor.addAllItems('clothes')">添加所有防具</button></div>
+        <div class="text-center bulk-actions clothes-actions"><button id="add-clothes-item" class="with-icon icon1" onclick="SavegameEditor.addItem()">添加防具</button><button id="add-all-clothes" onclick="SavegameEditor.addAllItems('clothes')">添加所有防具</button><button id="upgrade-all-clothes" onclick="SavegameEditor.upgradeAllClothes()">一键升级全部防具</button></div>
     </div>
     <!-- 选项卡：材料 -->
     <div id="tab-materials" class="inventory-tab">
         <h3>材料</h3>
+        <div class="material-bulk"><label for="number-materials-bulk">批量设置已有材料数量</label><input id="number-materials-bulk" type="number" min="0" max="999" step="1" value="999"><button onclick="SavegameEditor.setAllMaterialQuantities()">应用</button><span>只修改材料栏中已有的材料，单种上限 999。</span></div>
         <div class="inventory-list"><div id="container-materials"></div></div>
-        <div class="text-center"><button id="add-all-materials" onclick="SavegameEditor.addAllItems('materials')">添加所有材料</button></div>
+        <div class="text-center bulk-actions"><button id="add-all-materials" onclick="SavegameEditor.addAllItems('materials')">添加所有材料</button></div>
     </div>
     <!-- 选项卡：料理 -->
     <div id="tab-food" class="inventory-tab">
@@ -467,9 +488,13 @@
     <div id="tab-horses">
         <h3 class="border-blue">马匹</h3>
         <span class="tips">tips: 马的名字修改成中文后，无法在游戏内显示。编码不一样，游戏内中文的马名称在这里也是乱码。技术水平有限目前无解。</span>
+        <div class="horse-actions">
+            <button id="add-horse-button" type="button" onclick="SavegameEditor.addHorse()">添加马匹</button>
+            <span id="horse-summary" class="home-setting-detail"></span>
+        </div>
         <!-- 马匹 #1 -->
-        <div class="row row-items2">
-            <div class="twelve columns">马匹 #1</div>
+        <div class="row row-items2 horse-row-heading">
+            <div class="twelve columns"><span>马匹 #1</span><button type="button" class="horse-map-button" id="horse-map-0" onclick="SavegameEditor.editHorseOnMap(0)" title="在地图上设置马匹 #1 的位置" hidden>地图定位</button></div>
         </div>
         <div class="row row-items" id="row-horse0">
             <div class="three columns"><select id="select-horse0-type"></select></div>
@@ -478,8 +503,8 @@
             <div class="three columns"><select id="select-horse0-reins"></select></div>
         </div>
         <!-- 马匹 #2 -->
-        <div class="row row-items2">
-            <div class="twelve columns">马匹 #2</div>
+        <div class="row row-items2 horse-row-heading">
+            <div class="twelve columns"><span>马匹 #2</span><button type="button" class="horse-map-button" id="horse-map-1" onclick="SavegameEditor.editHorseOnMap(1)" title="在地图上设置马匹 #2 的位置" hidden>地图定位</button></div>
         </div>
         <div class="row row-items" id="row-horse1">
             <div class="three columns"><select id="select-horse1-type"></select></div>
@@ -488,8 +513,8 @@
             <div class="three columns"><select id="select-horse1-reins"></select></div>
         </div>
         <!-- 马匹 #3 -->
-        <div class="row row-items2">
-            <div class="twelve columns">马匹 #3</div>
+        <div class="row row-items2 horse-row-heading">
+            <div class="twelve columns"><span>马匹 #3</span><button type="button" class="horse-map-button" id="horse-map-2" onclick="SavegameEditor.editHorseOnMap(2)" title="在地图上设置马匹 #3 的位置" hidden>地图定位</button></div>
         </div>
         <div class="row row-items" id="row-horse2">
             <div class="three columns"><select id="select-horse2-type"></select></div>
@@ -498,8 +523,8 @@
             <div class="three columns"><select id="select-horse2-reins"></select></div>
         </div>
         <!-- 马匹 #4 -->
-        <div class="row row-items2">
-            <div class="twelve columns">马匹 #4</div>
+        <div class="row row-items2 horse-row-heading">
+            <div class="twelve columns"><span>马匹 #4</span><button type="button" class="horse-map-button" id="horse-map-3" onclick="SavegameEditor.editHorseOnMap(3)" title="在地图上设置马匹 #4 的位置" hidden>地图定位</button></div>
         </div>
         <div class="row row-items" id="row-horse3">
             <div class="three columns"><select id="select-horse3-type"></select></div>
@@ -508,8 +533,8 @@
             <div class="three columns"><select id="select-horse3-reins"></select></div>
         </div>
         <!-- 马匹 #5 -->
-        <div class="row row-items2">
-            <div class="twelve columns">马匹 #5</div>
+        <div class="row row-items2 horse-row-heading">
+            <div class="twelve columns"><span>马匹 #5</span><button type="button" class="horse-map-button" id="horse-map-4" onclick="SavegameEditor.editHorseOnMap(4)" title="在地图上设置马匹 #5 的位置" hidden>地图定位</button></div>
         </div>
         <div class="row row-items" id="row-horse4">
             <div class="three columns"><select id="select-horse4-type"></select></div>
@@ -530,6 +555,9 @@
             <div class="two columns"><input id="float-pos-x-horse" class="full-width" type="text"/></div>
             <div class="two columns"><input id="float-pos-y-horse" class="full-width" type="text"/></div>
             <div class="two columns"><input id="float-pos-z-horse" class="full-width" type="text"/></div>
+        </div>
+        <div class="horse-actions">
+            <button type="button" onclick="SavegameEditor.editHorseOnMap()">在地图上设置当前马匹位置</button>
         </div>
     </div>
     <!-- 选项卡：高级编辑 -->
