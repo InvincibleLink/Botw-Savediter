@@ -546,3 +546,14 @@ git diff --check
 - `npm test` 与 `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 均通过；`locations` 54 项、`modifierBadges` 33 项、`runes` 36 项保持不变。
 - `npm run test:desktop` 通过。
 - 未验证：游戏内食用新配方与计算器生成的料理（只验证了存档字段与界面）。
+
+### R067 修正料理冷热效果颠倒
+
+- 存档核对：`zelda-botw/game_data.sav` 中用暖暖草果（`Item_Fruit_I`）制作的海陆煎烤在 `COOK_EFFECT0` 为 5；冰冷原料为 4；同时确认 6/11/12/13/16 分别为防电/防御/静音/移动速度/防火。
+- 自动检查（`npm test` 的 `cookCalculator` 检查，19 项）：
+  - 暖暖草果×2 → 效果 5（耐寒）二级；冰冷香草×2 → 效果 4（耐热）二级。
+  - 含暖暖草果与冰冷香草的 30 分钟预设效果分别为 5 / 4，名称分别为耐寒 / 耐热。
+- `foodPresets` 409 项继续通过；`locations` 54 项、`modifierBadges` 33 项、`runes` 36 项保持不变。
+- `npm test` 与 `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 均通过。
+- `npm run test:desktop` 通过。
+- 说明：旧存档里已经写错效果的料理不会自动回改，需要重新添加或手动修改 `COOK_EFFECT0`。

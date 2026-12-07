@@ -294,6 +294,14 @@ async function cookCalculatorChecks(fixtures,originalBase64){
         equal([fish.item,fish.effect,fish.level,fish.time],['Item_Cook_B_05',10,3,250],'Five fish become a level-3 grilled fish with a 4:10 duration');
         const elixir=SavegameEditor.computeCookedDish(['Item_InsectGet_S','Item_InsectGet_S','Item_InsectGet_S']);
         equal([elixir.item,elixir.effect,elixir.level,elixir.time],['Item_Cook_C_17',13,3,150],'Insects become a speed elixir');
+        const warm=SavegameEditor.computeCookedDish(['Item_Fruit_I','Item_Fruit_I']);
+        equal([warm.effect,warm.level], [5,2],'Warm ingredients grant cold resistance (effect 5)');
+        const cool=SavegameEditor.computeCookedDish(['Item_PlantGet_E','Item_PlantGet_E']);
+        equal([cool.effect,cool.level], [4,2],'Chilly ingredients grant heat resistance (effect 4)');
+        const warmPreset=BOTW_FOOD_PRESETS.find(recipe=>recipe.ingredients.includes('Item_Fruit_I') && recipe.time===1800);
+        const coolPreset=BOTW_FOOD_PRESETS.find(recipe=>recipe.ingredients.includes('Item_PlantGet_E') && recipe.time===1800);
+        equal([warmPreset.effect,coolPreset.effect], [5,4],'Heat/cold preset effects match the in-game codes');
+        check(warmPreset.name.includes('耐寒') && coolPreset.name.includes('耐热'),'Heat/cold preset labels match their ingredients');
         const horn=SavegameEditor.computeCookedDish(['Item_PlantGet_G','Item_Enemy_52']);
         equal(horn.time,1800,'The dragon horn extends the effect to 30 minutes');
         check(BOTW_FOOD_PRESETS.some(recipe=>recipe.name==='攻击力三级 · 2:30 · 大剑草×3'),'Common level-3 presets are available without a dragon horn');

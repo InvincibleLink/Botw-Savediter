@@ -38,37 +38,37 @@ var BOTW_FOOD_PRESETS=(function(){
 	addEffect('炒野菜（植物）','Item_Cook_B_01',11,3,[['Item_PlantGet_H','铠甲草',8]]);
 	addEffect('炒野菜（植物）','Item_Cook_B_01',13,3,[['Item_PlantGet_O','速速紫罗兰',6],['Item_PlantGet_M','速速胡萝卜',10]]);
 	addEffect('炒野菜（植物）','Item_Cook_B_01',12,3,[['Item_PlantGet_J','静谧公主',11]]);
-	addEffect('炒野菜（植物）','Item_Cook_B_01',5,2,[['Item_PlantGet_E','冰冷香草',6]]);
-	addEffect('炒野菜（植物）','Item_Cook_B_01',4,2,[['Item_PlantGet_F','暖暖香草',6]]);
+	addEffect('炒野菜（植物）','Item_Cook_B_01',4,2,[['Item_PlantGet_E','冰冷香草',6]]);
+	addEffect('炒野菜（植物）','Item_Cook_B_01',5,2,[['Item_PlantGet_F','暖暖香草',6]]);
 	addEffect('炒野菜（植物）','Item_Cook_B_01',6,3,[['Item_PlantGet_L','酥麻香草',6]]);
 
 	addEffect('烤蘑菇串（蘑菇）','Item_Cook_A_01',10,3,[['Item_MushroomGet_L','大剑蘑菇',8]]);
 	addEffect('烤蘑菇串（蘑菇）','Item_Cook_A_01',11,3,[['Item_MushroomGet_M','铠甲蘑菇',8]]);
 	addEffect('烤蘑菇串（蘑菇）','Item_Cook_A_01',13,3,[['Item_MushroomGet_D','速速蘑菇',8]]);
-	addEffect('烤蘑菇串（蘑菇）','Item_Cook_A_01',5,2,[['Item_MushroomGet_B','冰冷蘑菇',10]]);
-	addEffect('烤蘑菇串（蘑菇）','Item_Cook_A_01',4,2,[['Item_MushroomGet_C','暖暖蘑菇',7]]);
+	addEffect('烤蘑菇串（蘑菇）','Item_Cook_A_01',4,2,[['Item_MushroomGet_B','冰冷蘑菇',10]]);
+	addEffect('烤蘑菇串（蘑菇）','Item_Cook_A_01',5,2,[['Item_MushroomGet_C','暖暖蘑菇',7]]);
 	addEffect('烤蘑菇串（蘑菇）','Item_Cook_A_01',6,3,[['Item_MushroomGet_H','酥麻蘑菇',10]]);
 
 	addEffect('炖水果（水果）','Item_Cook_B_02',10,3,[['Item_Fruit_H','大剑香蕉',10]]);
 	addEffect('炖水果（水果）','Item_Cook_B_02',11,3,[['Item_Fruit_J','铠甲南瓜',12]]);
 	addEffect('炖水果（水果）','Item_Cook_B_02',13,3,[['Item_Fruit_E','速速莲蓬',8]]);
-	addEffect('炖水果（水果）','Item_Cook_B_02',5,2,[['Item_Fruit_F','冰冷蜜瓜',10]]);
-	addEffect('炖水果（水果）','Item_Cook_B_02',4,2,[['Item_Fruit_I','暖暖草果',4]]);
+	addEffect('炖水果（水果）','Item_Cook_B_02',4,2,[['Item_Fruit_F','冰冷蜜瓜',10]]);
+	addEffect('炖水果（水果）','Item_Cook_B_02',5,2,[['Item_Fruit_I','暖暖草果',4]]);
 	addEffect('炖水果（水果）','Item_Cook_B_02',6,3,[['Item_Fruit_C','酥麻水果',8]]);
 
 	addEffect('烤魚（鱼类）','Item_Cook_B_05',10,3,[['Item_FishGet_E','大剑鲤鱼',14],['Item_FishGet_F','大剑鲷鱼',14]]);
 	addEffect('烤魚（鱼类）','Item_Cook_B_05',11,3,[['Item_FishGet_G','铠甲鲷鱼',14],['Item_FishGet_H','铠甲鲤鱼',14]]);
 	addEffect('烤魚（鱼类）','Item_Cook_B_05',12,3,[['Item_FishGet_M','潜行田螺',4],['Item_FishGet_X','潜行鳟鱼',8]]);
-	addEffect('烤魚（鱼类）','Item_Cook_B_05',5,2,[['Item_FishGet_C','冰冷鳟鱼',10]]);
-	addEffect('烤魚（鱼类）','Item_Cook_B_05',4,2,[['Item_FishGet_J','暖暖鳟鱼',10]]);
+	addEffect('烤魚（鱼类）','Item_Cook_B_05',4,2,[['Item_FishGet_C','冰冷鳟鱼',10]]);
+	addEffect('烤魚（鱼类）','Item_Cook_B_05',5,2,[['Item_FishGet_J','暖暖鳟鱼',10]]);
 	addEffect('烤魚（鱼类）','Item_Cook_B_05',6,3,[['Item_FishGet_D','酥麻鳟鱼',10]]);
 
 	addEffect('药剂（昆虫）','Item_Cook_C_17',10,3,[['Item_InsectGet_K','大剑螃蟹',6],['Item_InsectGet_G','大剑独角仙',8]]);
 	addEffect('药剂（昆虫）','Item_Cook_C_17',11,3,[['Item_InsectGet_O','铠甲螃蟹',6],['Item_InsectGet_P','铠甲独角仙',8]]);
 	addEffect('药剂（昆虫）','Item_Cook_C_17',13,3,[['Item_InsectGet_A','速速蛙',4],['Item_InsectGet_S','速速蜥蜴',4]]);
 	addEffect('药剂（昆虫）','Item_Cook_C_17',12,3,[['Item_InsectGet_E','静静萤火虫',4]]);
-	addEffect('药剂（昆虫）','Item_Cook_C_17',5,2,[['Item_InsectGet_N','冰冷凤蝶',4]]);
-	addEffect('药剂（昆虫）','Item_Cook_C_17',4,2,[['Item_InsectGet_Q','暖暖凤蝶',4],['Item_InsectGet_T','暖暖蜻蜓',4]]);
+	addEffect('药剂（昆虫）','Item_Cook_C_17',4,2,[['Item_InsectGet_N','冰冷凤蝶',4]]);
+	addEffect('药剂（昆虫）','Item_Cook_C_17',5,2,[['Item_InsectGet_Q','暖暖凤蝶',4],['Item_InsectGet_T','暖暖蜻蜓',4]]);
 	addEffect('药剂（昆虫）','Item_Cook_C_17',6,3,[['Item_InsectGet_I','酥麻蜻蜓',4],['Item_InsectGet_R','酥麻凤蝶',4]]);
 	addEffect('药剂（昆虫）','Item_Cook_C_17',16,2,[['Item_InsectGet_AB','耐火凤蝶',4],['Item_InsectGet_X','耐火蜥蜴',4]]);
 
