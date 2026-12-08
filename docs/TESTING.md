@@ -557,3 +557,16 @@ git diff --check
 - `npm test` 与 `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 均通过。
 - `npm run test:desktop` 通过。
 - 说明：旧存档里已经写错效果的料理不会自动回改，需要重新添加或手动修改 `COOK_EFFECT0`。
+
+### R068 料理数量、游戏时间、装备切换
+
+- 自动检查（`npm test`）：
+  - `equipmentEquip` 18 项：读取存档中已装备的武器 / 弓 / 箭矢 / 盾牌；武器与箭矢单选；取消勾选后无装备；装备光之弓后箭矢全部清零且勾选框禁用；换回普通弓后箭矢恢复可选；保存重开后弓与箭矢的装备标记保持。
+  - 游戏时间：输入 12:34:56 保存后 `PLAYTIME` 为 45296 秒，重开后输入框仍显示 12:34:56；未编辑时普通保存不改写该字段。
+  - 常用料理数量框 7、计算器数量框 5 分别写入新料理的数量。
+  - 480px 下料理页页面宽度不超出视口（面板 flex 子项 `min-width:0`）。
+- `foodPresets` 409 项、`cookCalculator` 19 项、`locations` 54 项、`modifierBadges` 33 项、`runes` 36 项继续通过。
+- `npm test` 与 `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 均通过。
+- `npm run test:desktop` 通过。
+- 需求 5：确认 `game_data.sav` 没有当前食物 Buff / 剩余时间字段，无法从存档读取；未实现。
+- 未验证：游戏内切换装备后的实际手持状态，以及光弓对箭矢的运行时限制。

@@ -101,6 +101,7 @@ async function main(){
     const expansion = await evaluate('('+expansionChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
     const foodPresets = await evaluate('('+foodPresetChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+','+JSON.stringify(zeldaSave)+')');
     const cookCalculator = await evaluate('('+cookCalculatorChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
+    const equipmentEquip = await evaluate('('+equipmentEquipChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
     const footprint = await evaluate('('+footprintChecks.toString()+')('+JSON.stringify(footprintFixture)+','+JSON.stringify(saveData)+')');
     const map = await evaluate('('+mapChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+','+JSON.stringify(trackerFixture)+')');
     const handle=await evaluate(`(()=>{document.getElementById('map-tools-handle').scrollIntoView({block:'center'});const r=document.getElementById('map-tools-handle').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
@@ -224,7 +225,7 @@ async function main(){
     assert.ok(tabWidths.home===tabWidths.weapons && tabWidths.towers===tabWidths.home && tabWidths.shrines===tabWidths.home,'Non-map pages keep one shared width on a large window: '+JSON.stringify(tabWidths));
     assert.ok(Math.abs(tabWidths.homeRow-tabWidths.weaponRow)<2 && Math.abs(tabWidths.towerRow-tabWidths.weaponRow)<20 && Math.abs(tabWidths.shrineRow-tabWidths.weaponRow)<20,'Home and location rows match the inventory row width (scrollbar allowance): '+JSON.stringify(tabWidths));
     assert.deepEqual(uncaught,[],'No uncaught JavaScript errors');
-    console.log('PASS',path.basename(fixture),JSON.stringify({...result,modifiers,equipmentSettings,extras,runes,locations,selectorFiltering,reorder,modifierBadges,obliterator,durability,inventoryQuests,expansion,foodPresets,cookCalculator,footprint,map}));
+    console.log('PASS',path.basename(fixture),JSON.stringify({...result,modifiers,equipmentSettings,extras,runes,locations,selectorFiltering,reorder,modifierBadges,obliterator,durability,inventoryQuests,expansion,foodPresets,cookCalculator,equipmentEquip,footprint,map}));
 }
 
 async function foodPresetChecks(fixtures,originalBase64,zeldaBase64){
@@ -317,6 +318,65 @@ async function cookCalculatorChecks(fixtures,originalBase64){
         await load(tempFile._u8array.slice());showTab('food');
         equal(SavegameEditor._loadItemName(index),'Item_Cook_B_01','The cooked dish survives save and reimport');
         equal(SavegameEditor._getFoodIngredients(index).map(item=>item.id),['Item_PlantGet_G','Item_PlantGet_G','Item_PlantGet_G'],'Cooked ingredients survive save and reimport');
+    } finally {
+        await load(original);
+    }
+    return {checks};
+}
+
+async function equipmentEquipChecks(fixtures,originalBase64){
+    let checks=0;const check=(v,m)=>{if(!v)throw new Error(m);checks++};
+    const equal=(a,b,m)=>check(JSON.stringify(a)===JSON.stringify(b),m+': '+JSON.stringify({actual:a,expected:b}));
+    const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+    const fixture=fixtures[0]||{data:originalBase64};
+    const original=decode(originalBase64);
+    async function load(data){loadSavegameFiles([new File([data],'game_data.sav')]);for(let i=0;i<200;i++){if(tempFile&&tempFile._u8array&&document.getElementById('icon0')){await new Promise(r=>setTimeout(r,80));return}await new Promise(r=>setTimeout(r,20))}throw new Error('Equip fixture failed to load')}
+    const flag=i=>tempFile.readU32(SavegameEditor.Offsets.ITEMS_EQUIPPED+i*8);
+    const slots=category=>SavegameEditor._getItemIndicesForCategory(category);
+    const arrows=()=>slots('bows').filter(i=>SavegameEditor.Constants.ARROW_IDS.includes(SavegameEditor._loadItemName(i)));
+    const bows=()=>slots('bows').filter(i=>!SavegameEditor.Constants.ARROW_IDS.includes(SavegameEditor._loadItemName(i)));
+    const input=index=>document.querySelector('#container-'+SavegameEditor._getItemCategory(SavegameEditor._loadItemName(index))+' .row-items[data-item-index="'+index+'"] .item-equip input');
+    try{
+        await load(decode(fixture.data));showTab('weapons');
+        const weapons=slots('weapons');
+        check(weapons.length>=2 && bows().length>=1 && arrows().length>=1 && slots('shields').length>=1,'The fixture has weapons, bows, arrows and shields');
+        SavegameEditor._changeEquip(weapons[0],true);
+        equal(flag(weapons[0]),1,'Equipping a weapon sets its flag');
+        check(document.querySelector('#container-weapons .row-items[data-item-index="'+weapons[0]+'"]').classList.contains('item-equipped'),'The equipped weapon is marked');
+        SavegameEditor._changeEquip(weapons[1],true);
+        equal([flag(weapons[0]),flag(weapons[1])],[0,1],'Weapons are single-select');
+        SavegameEditor._changeEquip(weapons[1],false);
+        equal(flag(weapons[1]),0,'Unchecking the equipped weapon leaves none equipped');
+        const bow=bows()[0];SavegameEditor.editItem2(bow,'Weapon_Bow_032');SavegameEditor._changeEquip(bow,true);
+        equal(flag(bow),1,'Equipping a bow sets its flag');
+        check(arrows().every(i=>!input(i).disabled),'Arrows become selectable with a normal bow');
+        const arrow=arrows()[0];SavegameEditor._changeEquip(arrow,true);
+        equal(flag(arrow),1,'Equipping an arrow sets its flag');
+        if(arrows().length>1){SavegameEditor._changeEquip(arrows()[1],true);equal([flag(arrow),flag(arrows()[1])],[0,1],'Arrows are single-select');}
+        SavegameEditor.editItem2(bow,'Weapon_Bow_071');
+        check(arrows().every(i=>input(i).disabled),'Light bow disables arrow selection');
+        SavegameEditor._changeEquip(bow,true);
+        equal(arrows().map(flag),arrows().map(()=>0),'Light bow clears selected arrows');
+        check(document.querySelector('#container-bows .row-items[data-item-index="'+bow+'"]').classList.contains('item-equipped'),'An equipped light bow row is marked');
+        SavegameEditor.editItem2(bow,'Weapon_Bow_032');
+        SavegameEditor._changeEquip(bow,true);
+        check(arrows().every(i=>!input(i).disabled),'A normal bow re-enables arrow selection');
+        SavegameEditor._changeEquip(arrows()[0],true);
+        SavegameEditor.save();
+        const saved=tempFile._u8array.slice();
+        await load(saved);showTab('bows');
+        equal([flag(bow),flag(arrows()[0])],[1,1],'Bow and arrow equipment survive save and reimport');
+        const playtimeInput=document.getElementById('number-playtime');playtimeInput.value='12:34:56';playtimeInput.dispatchEvent(new Event('input',{bubbles:true}));SavegameEditor.save();
+        equal(tempFile.readU32(SavegameEditor.Offsets.PLAYTIME),45296,'Playtime can be edited and is written in seconds');
+        await load(tempFile._u8array.slice());
+        equal(document.getElementById('number-playtime').value,'12:34:56','Playtime survives save and reimport');
+        showTab('food');document.getElementById('food-preset-quantity').value='7';document.getElementById('select-food-preset').value='0';
+        const before=document.querySelectorAll('.item-number').length;SavegameEditor.addFoodPreset();
+        equal(tempFile.readU32(SavegameEditor._getItemQuantityOffset(before)),7,'Preset quantity input is applied');
+        document.getElementById('cook-quantity').value='5';
+        [0,1,2].forEach(slot=>{const select=document.getElementById('cook-slot-'+slot);select.value='Item_PlantGet_G';});
+        const beforeCook=document.querySelectorAll('.item-number').length;SavegameEditor.addCookedDish();
+        equal(tempFile.readU32(SavegameEditor._getItemQuantityOffset(beforeCook)),5,'Calculator quantity input is applied');
     } finally {
         await load(original);
     }

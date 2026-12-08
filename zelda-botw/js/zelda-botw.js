@@ -542,6 +542,92 @@ SavegameEditor={
 		badge.textContent=power.label+' '+(power.base+bonus);
 		badge.title=(power.shield?'基础防御 ':'基础攻击 ')+power.base+(bonus?' + 修饰 '+bonus:'')+' = '+(power.base+bonus);
 	},
+	_isArrow:function(itemId){return this.Constants.ARROW_IDS.indexOf(itemId)>=0;},
+	_isLightBow:function(itemId){return itemId==='Weapon_Bow_071' || itemId==='Weapon_Bow_072';},
+	_equipGroup:function(itemId){
+		var category=this._getItemCategory(itemId);
+		if(category==='weapons')return 'weapons';
+		if(category==='shields')return 'shields';
+		if(category==='bows')return this._isArrow(itemId)?'arrows':'bows';
+		return null;
+	},
+	_hasNormalBowEquipped:function(){
+		var offset=this.Offsets.ITEMS_EQUIPPED;
+		if(typeof offset!=='number')return false;
+		for(var i=0;i<this.Constants.MAX_ITEMS;i++){
+			var id=this._loadItemName(i);
+			if(!id)break;
+			if(this._getItemCategory(id)!=='bows' || this._isArrow(id))continue;
+			if(tempFile.readU32(offset+i*8)!==0)return !this._isLightBow(id);
+		}
+		return false;
+	},
+	_clearEquippedArrows:function(){
+		var offset=this.Offsets.ITEMS_EQUIPPED;
+		if(typeof offset!=='number')return;
+		for(var i=0;i<this.Constants.MAX_ITEMS;i++){
+			var id=this._loadItemName(i);
+			if(!id)break;
+			if(this._isArrow(id))tempFile.writeU32(offset+i*8,0);
+		}
+	},
+	_updateItemEquip:function(i,itemRow){
+		var r=itemRow || this._getRowFromItemNumber(i);
+		if(!r || !r.children[1])return;
+		var id=this._loadItemName(i),group=this._equipGroup(id),cell=r.children[1];
+		var control=r.querySelector('.item-equip');
+		if(!group){
+			if(control)control.remove();
+			var staleBadge=r.querySelector('.item-equipped-badge');
+			if(staleBadge)staleBadge.remove();
+			r.classList.remove('item-equipped');
+			return;
+		}
+		if(!control){
+			control=document.createElement('label');
+			control.className='item-equip';
+			var newInput=document.createElement('input');
+			newInput.type='checkbox';
+			newInput.dataset.itemIndex=String(i);
+			newInput.addEventListener('change',function(){SavegameEditor._changeEquip(Number(this.dataset.itemIndex),this.checked);});
+			var text=document.createElement('span');
+			control.append(newInput,text);
+			cell.appendChild(control);
+		}
+		var input=control.querySelector('input');
+		input.id='equip-item-'+i;
+		input.dataset.itemIndex=String(i);
+		var disabled=group==='arrows' && !this._hasNormalBowEquipped();
+		var equipped=!disabled && typeof this.Offsets.ITEMS_EQUIPPED==='number' && tempFile.readU32(this.Offsets.ITEMS_EQUIPPED+i*8)!==0;
+		input.disabled=disabled;
+		input.checked=equipped;
+		control.querySelector('span').textContent=equipped?(group==='arrows'?'已装备箭矢':'已装备'):(group==='arrows'?'装备箭矢':'装备');
+		r.classList.toggle('item-equipped',equipped);
+	},
+	_refreshEquipControls:function(){
+		var self=this;
+		document.querySelectorAll('.row-items[data-item-index]').forEach(function(row){
+			self._updateItemEquip(Number(row.dataset.itemIndex),row);
+		});
+	},
+	_changeEquip:function(i,checked){
+		i=Number(i);
+		var id=this._loadItemName(i),group=this._equipGroup(id),offset=this.Offsets.ITEMS_EQUIPPED;
+		if(!group || typeof offset!=='number')return;
+		if(checked){
+			for(var j=0;j<this.Constants.MAX_ITEMS;j++){
+				var other=this._loadItemName(j);
+				if(!other)break;
+				if(j!==i && this._equipGroup(other)===group)tempFile.writeU32(offset+j*8,0);
+			}
+			tempFile.writeU32(offset+i*8,1);
+			if(group==='bows' && this._isLightBow(id))this._clearEquippedArrows();
+		}else{
+			tempFile.writeU32(offset+i*8,0);
+			if(group==='bows')this._clearEquippedArrows();
+		}
+		this._refreshEquipControls();
+	},
 	_updateEquipmentPowers:function(){
 		var rows=document.querySelectorAll('.row-items[data-item-index]');
 		for(var i=0;i<rows.length;i++)
@@ -1010,12 +1096,17 @@ SavegameEditor={
 	addFoodPreset:function(){
 		this._finishEditingItem();
 		var select=document.getElementById('select-food-preset'),preset=BOTW_FOOD_PRESETS[Number(select.value)];if(!preset)return;
-		this._addFoodDish(preset);
+		this._addFoodDish(preset,this._foodQuantity('food-preset-quantity'));
 	},
-	_addFoodDish:function(preset){
+	_foodQuantity:function(id){
+		var field=document.getElementById(id),value=field?Number(field.value):1;
+		return Math.max(1,Math.min(999,Number.isFinite(value)?Math.floor(value):1));
+	},
+	_addFoodDish:function(preset,quantity){
+		quantity=Math.max(1,Math.min(999,Number(quantity)||1));
 		var i=document.querySelectorAll('.item-number').length,foodIndex=this._getFoodItemIndex(i),arrays=this._getCookingArrays();
 		if(i>=this.Constants.MAX_ITEMS || arrays.some(function(data){return SavegameEditor._getArrayRecordCount(data.offset)<(foodIndex+1)*data.records;})){MarcDialogs.alert('料理栏已满或当前存档缺少料理数据。');return;}
-		this.save();this._writeItemName(i,preset.item);tempFile.writeU32(this._getItemQuantityOffset(i),1);
+		this.save();this._writeItemName(i,preset.item);tempFile.writeU32(this._getItemQuantityOffset(i),quantity);
 		if(typeof this.Offsets.ITEMS_EQUIPPED==='number')tempFile.writeU32(this.Offsets.ITEMS_EQUIPPED+i*8,0);
 		this._clearCookingSlot(foodIndex);
 		for(var j=0;j<preset.ingredients.length;j++)this._writeString64(this.Offsets['COOK_MATERIAL'+j],preset.ingredients[j],foodIndex);
@@ -1128,7 +1219,7 @@ SavegameEditor={
 		}
 		var dish=this.computeCookedDish(ids);
 		if(!dish)return;
-		this._addFoodDish(dish);
+		this._addFoodDish(dish,this._foodQuantity('cook-quantity'));
 	},
 	_getFoodPresetPrice:function(preset){
 		var total=preset.ingredients.reduce(function(sum,id){return sum+(BOTW_INGREDIENT_PRICES[id]||0);},0),mult=[0,1.5,1.8,2.1,2.4,2.8][preset.ingredients.length]||0;
@@ -1582,6 +1673,7 @@ SavegameEditor={
 		this._updateHeroSelector(i, r);
 		this._renderFoodIngredients(i, r);
 		this._updateItemDeleteButton(i, r);
+		this._updateItemEquip(i, r);
 		return r;
 	},
 
@@ -1615,6 +1707,7 @@ SavegameEditor={
 				continue;
 			this._updateItemDeleteButton(index, row);
 			this._updateItemPower(index, row);
+			this._updateItemEquip(index, row);
 			if(this._isEquipment(itemId)){
 				row.children[2].innerHTML='';
 				this._appendItemModifiers(index);
@@ -2225,6 +2318,7 @@ SavegameEditor={
 		this._updateBulkButtons();
 		this._renderFoodIngredients(i);
 		this._updateItemDeleteButton(i);
+		this._refreshEquipControls();
 		this._updatePouchControls();
 		this._updateMasterSwordPreview();
 	},
@@ -2678,6 +2772,9 @@ SavegameEditor={
 		Object.keys(this.Constants.RUNES).forEach(function(rune){
 			document.getElementById('rune-'+rune).addEventListener('change', function(){SavegameEditor._changeRune(rune)});
 		});
+		var playtimeInput=document.getElementById('number-playtime');
+		playtimeInput.addEventListener('input', function(){this.dataset.dirty='1';});
+		playtimeInput.addEventListener('change', function(){this.dataset.dirty='1';});
 		var self=this;
 		document.getElementById('select-master-sword-level').addEventListener('change', function(){
 			if(['30','40','50','60'].indexOf(this.value)>=0){
@@ -2801,8 +2898,16 @@ SavegameEditor={
 		var seconds=timeVal%60;
 		if(seconds<10)seconds='0'+seconds;
 		var minutes=parseInt(timeVal/60)%60;
-		if(minutes<10)seconds='0'+seconds;
+		if(minutes<10)minutes='0'+minutes;
 		return parseInt(timeVal/3600)+':'+minutes+':'+seconds;
+	},
+	_parseTimeString:function(value){
+		var parts=String(value||'').trim().split(':').map(function(part){return Number(part);});
+		if(!parts.length || parts.some(function(part){return !Number.isFinite(part) || part<0;}))
+			return null;
+		var seconds=0;
+		for(var i=0;i<parts.length;i++)seconds=seconds*60+parts[i];
+		return Math.min(0xffffffff,Math.floor(seconds));
 	},
 
 	_loadItems:function(){
@@ -2895,6 +3000,7 @@ SavegameEditor={
 		setValue('defeated-talus', tempFile.readU32(this.Offsets.DEFEATED_TALUS_COUNTER));
 		setValue('defeated-molduga', tempFile.readU32(this.Offsets.DEFEATED_MOLDUGA_COUNTER));
 		setValue('playtime',this._timeToString(tempFile.readU32(this.Offsets.PLAYTIME)));
+		document.getElementById('number-playtime').dataset.dirty='0';
 
 		var footprintAvailable=typeof this.Offsets.FIRST_TOUCHDOWN==='number';
 		var footprintField=document.getElementById('checkbox-footprint-mode');
@@ -2982,6 +3088,12 @@ SavegameEditor={
 		/* 统计 */
 		tempFile.writeU32(this.Offsets.RUPEES, getValue('rupees'));
 		tempFile.writeU32(this.Offsets.MONS, getValue('mons'));
+		var playtimeField=document.getElementById('number-playtime');
+		if(typeof this.Offsets.PLAYTIME==='number' && playtimeField && playtimeField.dataset.dirty==='1'){
+			var playtime=this._parseTimeString(playtimeField.value);
+			if(playtime!==null)tempFile.writeU32(this.Offsets.PLAYTIME, playtime);
+			playtimeField.dataset.dirty='0';
+		}
 		tempFile.writeU32(this.Offsets.MAX_HEARTS, getValue('max-hearts'));
 		if(typeof this.Offsets.CURRENT_HEARTS==='number'){
 			var maxHearts=getValue('max-hearts');

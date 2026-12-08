@@ -179,7 +179,7 @@
         <!-- 游戏时间 -->
         <div class="row row-items">
             <div class="seven columns"><label for="number-playtime">游戏时间</label></div>
-            <div class="two columns"><input type="text" id="number-playtime" class="text-right full-width" disabled/>
+            <div class="two columns"><input type="text" id="number-playtime" class="text-right full-width" placeholder="时:分:秒"/>
             </div>
         </div>
         <!-- 最大心心 -->
@@ -465,12 +465,22 @@
     <!-- 选项卡：料理 -->
     <div id="tab-food" class="inventory-tab">
         <h3>料理</h3>
-        <div class="food-presets"><label for="select-food-preset">常用料理</label><select id="select-food-preset" onchange="SavegameEditor.renderFoodPresetPreview()"></select><button type="button" onclick="SavegameEditor.addFoodPreset()">添加配方</button></div>
+        <div class="food-presets">
+            <div class="food-presets-head"><strong>常用料理</strong></div>
+            <div class="food-presets-row">
+                <select id="select-food-preset" aria-label="常用料理" onchange="SavegameEditor.renderFoodPresetPreview()"></select>
+                <label class="food-quantity" for="food-preset-quantity"><span>数量</span><input id="food-preset-quantity" type="number" min="1" max="999" step="1" value="1"></label>
+                <button type="button" onclick="SavegameEditor.addFoodPreset()">添加配方</button>
+            </div>
+        </div>
         <div id="food-preset-preview" class="food-preset-preview" aria-live="polite"></div>
         <div class="food-calculator">
             <div class="food-calculator-head"><strong>料理计算器</strong><span>最多 5 种材料</span></div>
-            <div id="cook-slots"></div>
-            <div class="food-calculator-actions"><button type="button" onclick="SavegameEditor.addCookedDish()">添加到料理</button></div>
+            <div class="food-calculator-controls">
+                <div id="cook-slots"></div>
+                <label class="food-quantity" for="cook-quantity"><span>数量</span><input id="cook-quantity" type="number" min="1" max="999" step="1" value="1"></label>
+                <button type="button" onclick="SavegameEditor.addCookedDish()">添加料理</button>
+            </div>
             <div id="cook-preview" class="food-preset-preview" aria-live="polite"></div>
         </div>
         <div class="inventory-list">
@@ -601,7 +611,7 @@
             <p class="about-name">《塞尔达传说：旷野之息》存档编辑器</p>
             <p class="about-desc">网页版与桌面版共用同一份界面。桌面版通过系统对话框打开存档并直接覆盖保存，覆盖前会自动生成同名 <code>.sav.bak</code> 备份。</p>
             <dl class="about-meta">
-                <div><dt>界面版本</dt><dd>R067 · 2026-12-08</dd></div>
+                <div><dt>界面版本</dt><dd>R068 · 2026-12-08</dd></div>
                 <div><dt>汉化作者</dt><dd><a href="https://rainforest-kailous.notion.site/" target="_blank" rel="noopener">RainForest</a></dd></div>
                 <div><dt>项目源码</dt><dd><a href="https://github.com/kailous/Botw-Savediter" target="_blank" rel="noopener">github.com/kailous/Botw-Savediter</a></dd></div>
                 <div><dt>原版编辑器</dt><dd><a href="https://github.com/marcrobledo/savegame-editors/tree/master/zelda-botw" target="_blank" rel="noopener">Marc Robledo</a></dd></div>

@@ -1600,3 +1600,35 @@ Tainted canvases may not be exported.
 - `foodPresets` 409 项继续通过（预设写入与重开校验）。
 - `npm test`、`BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`、`npm run test:desktop` 通过。
 - 已用 `zelda-botw/game_data.sav` 中的暖暖草果料理（海陆煎烤，效果码 5）核对；已写入旧存档的错误料理不会自动回改，需要重新添加或手动修改效果码。
+
+## 2026-12-08 / R068：料理数量、游戏时间、装备切换
+
+### 需求
+
+1. 常用料理加背景框，添加配方移到末尾，中间加数量输入框，按数量快速添加。
+2. 料理计算器材料框缩窄，末尾加数量输入框，按钮改为“添加料理”。
+3. 首页游戏时间支持修改。
+4. 武器、弓箭、箭矢、盾牌显示当前装备项，支持未选中与切换；武器、盾牌单选；装备光弓时不能选箭矢，装备普通弓时可选箭矢。
+5. 首页当前耐力下显示当前料理效果和剩余时间（可行性确认）。
+
+### 实现
+
+- 常用料理改为与计算器一致的面板（背景、边框、标题行），选择器、数量框、添加按钮同一行；`addFoodPreset` 读取数量并写入料理数量（1–999）。
+- 计算器 5 个材料框缩窄，右侧增加数量框，按钮改为“添加料理”；`addCookedDish` 同样按数量写入。
+- 游戏时间输入框解除禁用，格式为“时:分:秒”；保存时解析为秒写入 `PLAYTIME`，只有用户实际编辑过才写入，避免普通保存改写时间。修正 `_timeToString` 的分钟补零。
+- 装备切换：读取存档的 `ITEMS_EQUIPPED` 标记，每件武器 / 弓 / 箭矢 / 盾牌行显示“装备 / 已装备”勾选框和金色名称；武器、盾牌、弓、箭矢各自单选，取消勾选表示未装备。装备光之弓（`Weapon_Bow_071`，含黄昏之光弓 `Weapon_Bow_072`）时清除并禁用箭矢；装备普通弓后箭矢恢复可选。`_changeEquip` 写入标记，`_refreshEquipControls` 同步所有行。
+- 需求 5 未实现：BOTW 存档不保存当前食物 Buff 和剩余时间（载入后效果会清空），`game_data.sav` 中只有每道料理的配方效果，没有“当前生效效果”字段，因此无法从存档显示。
+
+### 涉及文件
+
+- `zelda-botw/js/zelda-botw.js`
+- `zelda-botw/index.html`
+- `zelda-botw/css/zelda-botw.css`
+- `test/editor-regression.cjs`
+
+### 验证
+
+- 新增 `equipmentEquip` 18 项检查：装备标记读取、武器 / 箭矢单选、取消装备、光弓清除并禁用箭矢、普通弓恢复箭矢、保存重开保持；游戏时间写入 45296 秒并重开显示 12:34:56；常用料理与计算器数量分别写入 7 / 5。
+- `foodPresets` 409 项、`cookCalculator` 19 项继续通过；布局 480px 下料理页不再横向溢出。
+- `npm test`、`BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`、`npm run test:desktop` 通过。
+- 未验证：游戏内切换装备后的实际手持状态，以及光弓对箭矢的运行时限制。
