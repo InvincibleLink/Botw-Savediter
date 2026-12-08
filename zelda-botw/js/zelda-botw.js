@@ -549,6 +549,10 @@ SavegameEditor={
 		if(category==='weapons')return 'weapons';
 		if(category==='shields')return 'shields';
 		if(category==='bows')return this._isArrow(itemId)?'arrows':'bows';
+		if(category==='clothes'){
+			var part=/_(Head|Upper|Lower)$/.exec(itemId);
+			return part?'clothes-'+part[1].toLowerCase():null;
+		}
 		return null;
 	},
 	_hasNormalBowEquipped:function(){
@@ -601,8 +605,43 @@ SavegameEditor={
 		var equipped=!disabled && typeof this.Offsets.ITEMS_EQUIPPED==='number' && tempFile.readU32(this.Offsets.ITEMS_EQUIPPED+i*8)!==0;
 		input.disabled=disabled;
 		input.checked=equipped;
-		control.querySelector('span').textContent=equipped?(group==='arrows'?'已装备箭矢':'已装备'):(group==='arrows'?'装备箭矢':'装备');
+		var action=group==='arrows'?'装备箭矢':(group.indexOf('clothes-')===0?'穿戴':'装备');
+		control.querySelector('span').textContent=equipped?'已'+action:action;
 		r.classList.toggle('item-equipped',equipped);
+	},
+	_hasMasterSword:function(){
+		for(var i=0;i<this.Constants.MAX_ITEMS;i++){
+			var id=this._loadItemName(i);
+			if(!id)break;
+			if(id==='Weapon_Sword_070')return true;
+		}
+		return false;
+	},
+	_updateMasterSwordOption:function(){
+		if(!this.selectItem)return;
+		var option=this.selectItem.querySelector('option[value="Weapon_Sword_070"]');
+		if(option)option.disabled=this._hasMasterSword();
+	},
+	_placeMasterSwordLevel:function(){
+		var setting=document.getElementById('master-sword-setting');
+		var select=this.masterSwordSelect || document.getElementById('select-master-sword-level');
+		var preview=this.masterSwordPreview || document.getElementById('master-sword-preview');
+		if(!setting || !select)return;
+		var masterRow=null,rows=document.querySelectorAll('.row-items[data-item-index]');
+		for(var i=0;i<rows.length;i++){
+			if(this._loadItemName(Number(rows[i].dataset.itemIndex))==='Weapon_Sword_070'){masterRow=rows[i];break;}
+		}
+		if(masterRow){
+			var cell=masterRow.children[1],holder=cell.querySelector('.master-sword-level');
+			if(!holder){holder=document.createElement('span');holder.className='master-sword-level';cell.appendChild(holder);}
+			var equipControl=cell.querySelector('.item-equip');
+			if(equipControl && holder.nextElementSibling!==equipControl)cell.insertBefore(holder,equipControl);
+			if(select.parentElement!==holder)holder.appendChild(select);
+			if(preview && preview.parentElement!==holder){preview.hidden=true;holder.appendChild(preview);}
+		}else{
+			if(select.parentElement!==setting)setting.appendChild(select);
+			if(preview && preview.parentElement!==setting)setting.appendChild(preview);
+		}
 	},
 	_refreshEquipControls:function(){
 		var self=this;
@@ -1009,7 +1048,16 @@ SavegameEditor={
 			}
 			field.dataset.dirty='0';
 		});
-		var sword=document.getElementById('select-master-sword-level');
+		var setting=document.getElementById('master-sword-setting');
+		var sword=document.getElementById('select-master-sword-level') || this.masterSwordSelect;
+		if(!sword)return;
+		if(setting && sword.parentElement!==setting)setting.appendChild(sword);
+		this.masterSwordSelect=sword;
+		var preview=document.getElementById('master-sword-preview') || this.masterSwordPreview;
+		if(preview){
+			if(setting && preview.parentElement!==setting)setting.appendChild(preview);
+			this.masterSwordPreview=preview;
+		}
 		Array.from(sword.querySelectorAll('option[data-custom]')).forEach(function(option){option.remove()});
 		var required=['MASTER_SWORD_POWER','MASTER_SWORD_FULL','TRIAL_JUNIOR','TRIAL_MIDDLE','TRIAL_SENIOR','TRIAL_FINISH'];
 		sword.disabled=required.some(function(key){return typeof self.Offsets[key]!=='number'});
@@ -1034,8 +1082,9 @@ SavegameEditor={
 		this._updatePouchControls();
 	},
 	_updateMasterSwordPreview:function(){
-		var detail=document.getElementById('master-sword-preview');
-		var field=document.getElementById('select-master-sword-level');
+		var detail=this.masterSwordPreview || document.getElementById('master-sword-preview');
+		var field=this.masterSwordSelect || document.getElementById('select-master-sword-level');
+		if(!detail || !field)return;
 		if(field.disabled){detail.textContent='当前存档版本没有完整的试炼数据';return;}
 		var level=Number(field.value);
 		if(field.value==='custom')
@@ -1063,8 +1112,11 @@ SavegameEditor={
 				field.dataset.dirty='0';
 			}
 		});
-		var sword=document.getElementById('select-master-sword-level');
-		if(!sword.disabled && sword.dataset.dirty==='1' && ['30','40','50','60'].indexOf(sword.value)>=0){
+		var sword=this.masterSwordSelect || document.getElementById('select-master-sword-level');
+		if(!sword)return;
+		var hasMaster=this._hasMasterSword();
+		if(!hasMaster)sword.dataset.dirty='0';
+		if(hasMaster && !sword.disabled && sword.dataset.dirty==='1' && ['30','40','50','60'].indexOf(sword.value)>=0){
 			var level=Number(sword.value);
 			var flags={MASTER_SWORD_POWER:level-30,MASTER_SWORD_FULL:level===60,TRIAL_JUNIOR:level>=40,TRIAL_MIDDLE:level>=50,TRIAL_SENIOR:level>=60,TRIAL_ACTIVE:level>=40,TRIAL_ACTIVE2:level>=50,TRIAL_ACTIVE3:level>=60,TRIAL_FINISH:level>=60};
 			if(level>=40)flags.TRIAL_ACTIVATED=true;
@@ -1988,6 +2040,8 @@ SavegameEditor={
 			this._refreshMaterialSelectors();
 		this._updateBulkButtons();
 		this._updatePouchControls();
+		this._placeMasterSwordLevel();
+		this._updateMasterSwordOption();
 		this._updateMasterSwordPreview();
 		window.scrollTo(scrollX, scrollY);
 	},
@@ -1999,7 +2053,7 @@ SavegameEditor={
 		this._finishEditingItem();
 		var itemId=this._loadItemName(i);
 		var category=this._getItemCategory(itemId);
-		if(this.Constants.COPYABLE_CATEGORIES.indexOf(category)===-1 || !document.getElementById('icon'+i))
+		if(itemId==='Weapon_Sword_070' || this.Constants.COPYABLE_CATEGORIES.indexOf(category)===-1 || !document.getElementById('icon'+i))
 			return;
 		var count=document.querySelectorAll('.item-number').length;
 		if(count>=this.Constants.MAX_ITEMS){
@@ -2072,6 +2126,8 @@ SavegameEditor={
 		this._refreshMaterialSelectors();
 		this._updateBulkButtons();
 		this._updatePouchControls();
+		this._placeMasterSwordLevel();
+		this._updateMasterSwordOption();
 		this._updateMasterSwordPreview();
 		window.scrollTo(scrollX, scrollY);
 		newRow.scrollIntoView({block:'nearest', behavior:'smooth'});
@@ -2257,6 +2313,10 @@ SavegameEditor={
 			MarcDialogs.alert('这把剑是游戏内部形态。请选“大师之剑”，然后在首页设置等级。');
 			return;
 		}
+		if(nameId==='Weapon_Sword_070' && nameId!==oldId && this._hasMasterSword()){
+			document.getElementById('item-name'+i).innerHTML=this._getItemTranslation(oldId);
+			return;
+		}
 		if(newCat==='materials' && nameId!==oldId && this._getAvailableMaterialIds(i).indexOf(nameId)===-1){
 			document.getElementById('item-name'+i).innerHTML=this._getItemTranslation(oldId);
 			this._refreshMaterialSelectors();
@@ -2319,6 +2379,8 @@ SavegameEditor={
 		this._renderFoodIngredients(i);
 		this._updateItemDeleteButton(i);
 		this._refreshEquipControls();
+		this._placeMasterSwordLevel();
+		this._updateMasterSwordOption();
 		this._updatePouchControls();
 		this._updateMasterSwordPreview();
 	},
@@ -2926,6 +2988,8 @@ SavegameEditor={
 		}
 		this._refreshMaterialSelectors();
 		this._updateBulkButtons();
+		this._placeMasterSwordLevel();
+		this._updateMasterSwordOption();
 		BOTW_Icons.startLoadingIcons();
 	},
 

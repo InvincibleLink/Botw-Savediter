@@ -170,7 +170,7 @@
         </div>
         <!-- 摩托车 -->
         <div class="row row-items" id="row-motorcycle">
-            <div class="seven columns"><label for="checkbox-motorcycle">摩托车</label><span class="home-setting-detail">早期存档可能需要先在游戏中正常获得一次能力，才能打开能力快捷菜单。</span></div>
+            <div class="seven columns"><label for="checkbox-motorcycle">摩托车</label></div>
             <div class="two columns text-right">
                 <input id="checkbox-motorcycle" type="checkbox" value="1"/>
                 <label for='checkbox-motorcycle'> </label>
@@ -424,9 +424,9 @@
     <!-- 选项卡：武器 -->
     <div id="tab-weapons" class="equipment-tab">
         <h3>武器 <span id="capacity-weapons" class="equipment-capacity"></span></h3>
-        <div class="sword-setting">
-            <div><label for="select-master-sword-level">大师之剑等级（当前存档）</label><span id="master-sword-preview" class="home-setting-detail"></span><span class="home-setting-detail">剑之试炼等级是存档全局状态；游戏会合并重复的大师之剑。</span></div>
-            <select id="select-master-sword-level"><option value="30">30 · 未完成</option><option value="40">40 · 初阶完成</option><option value="50">50 · 中阶完成</option><option value="60">60 · 终阶完成</option></select>
+        <div id="master-sword-setting" hidden>
+            <span id="master-sword-preview"></span>
+            <select id="select-master-sword-level" aria-label="大师之剑等级"><option value="30">30 · 未完成</option><option value="40">40 · 初阶完成</option><option value="50">50 · 中阶完成</option><option value="60">60 · 终阶完成</option></select>
         </div>
         <div class="equipment-list">
             <div class="item-list-header"><span>图标</span><span>武器名称</span><span>修饰词条 / 修饰值</span><span>耐久度</span><span>操作</span></div>
@@ -472,8 +472,8 @@
                 <label class="food-quantity" for="food-preset-quantity"><span>数量</span><input id="food-preset-quantity" type="number" min="1" max="999" step="1" value="1"></label>
                 <button type="button" onclick="SavegameEditor.addFoodPreset()">添加配方</button>
             </div>
+            <div id="food-preset-preview" class="food-preset-preview" aria-live="polite"></div>
         </div>
-        <div id="food-preset-preview" class="food-preset-preview" aria-live="polite"></div>
         <div class="food-calculator">
             <div class="food-calculator-head"><strong>料理计算器</strong><span>最多 5 种材料</span></div>
             <div class="food-calculator-controls">
@@ -611,7 +611,7 @@
             <p class="about-name">《塞尔达传说：旷野之息》存档编辑器</p>
             <p class="about-desc">网页版与桌面版共用同一份界面。桌面版通过系统对话框打开存档并直接覆盖保存，覆盖前会自动生成同名 <code>.sav.bak</code> 备份。</p>
             <dl class="about-meta">
-                <div><dt>界面版本</dt><dd>R068 · 2026-12-08</dd></div>
+                <div><dt>界面版本</dt><dd>R069 · 2026-12-09</dd></div>
                 <div><dt>汉化作者</dt><dd><a href="https://rainforest-kailous.notion.site/" target="_blank" rel="noopener">RainForest</a></dd></div>
                 <div><dt>项目源码</dt><dd><a href="https://github.com/kailous/Botw-Savediter" target="_blank" rel="noopener">github.com/kailous/Botw-Savediter</a></dd></div>
                 <div><dt>原版编辑器</dt><dd><a href="https://github.com/marcrobledo/savegame-editors/tree/master/zelda-botw" target="_blank" rel="noopener">Marc Robledo</a></dd></div>

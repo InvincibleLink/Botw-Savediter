@@ -570,3 +570,16 @@ git diff --check
 - `npm run test:desktop` 通过。
 - 需求 5：确认 `game_data.sav` 没有当前食物 Buff / 剩余时间字段，无法从存档读取；未实现。
 - 未验证：游戏内切换装备后的实际手持状态，以及光弓对箭矢的运行时限制。
+
+### R069 装备控件、防具穿戴与大师之剑
+
+- 自动检查（`npm test` 的 `equipmentEquip`，26 项）：
+  - 同部位防具单选：穿戴第二件同部位防具会清除第一件；取消后无穿戴。
+  - 大师之剑等级下拉框位于大师之剑行内；已存在大师之剑时添加列表中的该选项被禁用；`copyItem` 不会复制大师之剑。
+  - 将大师之剑改成其他武器后，等级框移回隐藏容器；改动等级后保存不会改写 `MASTER_SWORD_POWER`。
+- 大师之剑等级、攻防数值的原有 `equipmentSettings` 检查继续通过（130 项）。
+- `foodPresets` 409、`cookCalculator` 19、`locations` 54、`modifierBadges` 33、`runes` 36 继续通过。
+- `npm test` 与 `BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 均通过。
+- `npm run test:desktop` 通过。
+- 需求 4（当前料理效果/剩余时间）：扫描全部存档记录并用 CRC32 反查候选字段，未找到；`CookEffect0/1`、`StaminaRecover` 是每道料理的配方数组。需要同进度的“有/无料理效果”两份存档对比后再实现。
+- 未验证：游戏内防具穿戴/卸下与装备切换的实际显示。

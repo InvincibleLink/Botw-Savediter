@@ -1632,3 +1632,40 @@ Tainted canvases may not be exported.
 - `foodPresets` 409 项、`cookCalculator` 19 项继续通过；布局 480px 下料理页不再横向溢出。
 - `npm test`、`BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`、`npm run test:desktop` 通过。
 - 未验证：游戏内切换装备后的实际手持状态，以及光弓对箭矢的运行时限制。
+
+## 2026-12-09 / R069：装备控件、防具穿戴与大师之剑
+
+### 需求
+
+1. 几个页面的装备输入框太小。
+2. 常用料理选中后，提示文字放到背景框里。
+3. 防具支持“穿戴”，同一部位最多一件。
+4. 首页当前耐力下显示当前料理效果与剩余时间。
+5. 去掉首页摩托车下方的说明文字。
+6. 大师之剑只能添加一把；等级设置移到大师之剑行内，仅保留一个框；改成其他武器时隐藏且保存不生效。
+
+### 实现
+
+- 装备勾选改为 16px 复选框 + 带边框的“装备 / 已装备”按钮（防具为“穿戴 / 已穿戴”），不再是小号原生勾选框。
+- 常用料理面板内的提示文字移入面板，与计算器一致。
+- 防具按 `_Head` / `_Upper` / `_Lower` 分部位穿戴，同部位单选；读取与写入仍使用 `ITEMS_EQUIPPED`。
+- 删除摩托车下方的说明文字。
+- 大师之剑：
+  - `_hasMasterSword` 检查已存在的大师之剑；存在时禁用添加列表中的“大师之剑”，并禁止复制。
+  - 等级下拉框从页首移到大师之剑行内（`master-sword-level`），原页首说明和预览文字移除；预览元素仅保留为隐藏节点供内部校验。
+  - 改成其他武器后下拉框移回隐藏容器，`_saveEquipmentSettings` 检测不到大师之剑时丢弃未保存的等级改动。
+- 需求 4：重新扫描存档记录并反查 `Chemical_*` / `CurrentCookEffect` 等候选字段的 CRC32，未找到当前料理 Buff 或剩余时间字段；`CookEffect0/1`、`StaminaRecover` 均为每道料理的配方数组。需要一份“有料理效果”和一份“无料理效果”的同进度存档做逐记录对比才能定位，未实现。
+
+### 涉及文件
+
+- `zelda-botw/js/zelda-botw.js`
+- `zelda-botw/index.html`
+- `zelda-botw/css/zelda-botw.css`
+- `test/editor-regression.cjs`
+
+### 验证
+
+- `equipmentEquip` 增至 26 项：同部位防具单选与脱下；大师之剑等级框位于行内；添加列表禁用第二把大师之剑；复制被拒绝；改成其他武器后等级框隐藏且保存不改写等级标记。
+- `foodPresets` 409、`cookCalculator` 19、`locations` 54 等继续通过。
+- `npm test`、`BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`、`npm run test:desktop` 通过。
+- 未验证：游戏内穿戴 / 卸下防具、装备切换的实际显示；需求 4 待提供对比存档。

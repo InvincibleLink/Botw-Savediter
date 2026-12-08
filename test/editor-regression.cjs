@@ -362,6 +362,30 @@ async function equipmentEquipChecks(fixtures,originalBase64){
         SavegameEditor._changeEquip(bow,true);
         check(arrows().every(i=>!input(i).disabled),'A normal bow re-enables arrow selection');
         SavegameEditor._changeEquip(arrows()[0],true);
+        const armor=slots('clothes').filter(i=>/_Upper$/.test(SavegameEditor._loadItemName(i)));
+        if(armor.length>=2){
+            SavegameEditor._changeEquip(armor[0],true);
+            SavegameEditor._changeEquip(armor[1],true);
+            equal([flag(armor[0]),flag(armor[1])],[0,1],'Armor pieces in the same slot are single-select');
+            SavegameEditor._changeEquip(armor[1],false);
+            equal(flag(armor[1]),0,'Armor can be taken off');
+        }
+        const master=slots('weapons').find(i=>SavegameEditor._loadItemName(i)==='Weapon_Sword_070');
+        check(master!==undefined,'The fixture has a Master Sword');
+        const masterRow=document.querySelector('#container-weapons .row-items[data-item-index="'+master+'"]');
+        check(!!masterRow.querySelector('.master-sword-level #select-master-sword-level'),'The Master Sword level control sits in its row');
+        const masterOption=SavegameEditor.selectItem.querySelector('option[value="Weapon_Sword_070"]');
+        check(masterOption && masterOption.disabled,'Adding a second Master Sword is disabled');
+        const beforeCopy=document.querySelectorAll('.item-number').length;
+        SavegameEditor.copyItem(master);
+        equal(document.querySelectorAll('.item-number').length,beforeCopy,'The Master Sword cannot be copied');
+        const swordPowerBefore=tempFile.readU32(SavegameEditor.Offsets.MASTER_SWORD_POWER);
+        SavegameEditor.editItem2(master,'Weapon_Sword_001');
+        check(document.getElementById('select-master-sword-level').parentElement.id==='master-sword-setting','Changing the sword hides the level control');
+        const swordSelect=document.getElementById('select-master-sword-level');
+        swordSelect.value='60';swordSelect.dispatchEvent(new Event('change',{bubbles:true}));
+        SavegameEditor.save();
+        equal(tempFile.readU32(SavegameEditor.Offsets.MASTER_SWORD_POWER),swordPowerBefore,'A hidden Master Sword level is not saved');
         SavegameEditor.save();
         const saved=tempFile._u8array.slice();
         await load(saved);showTab('bows');
@@ -1474,7 +1498,7 @@ async function extraFeatureChecks(base64){
     const wait=()=>new Promise(resolve=>setTimeout(resolve,300));
     const check=(value,message)=>{if(!value)throw new Error(message)};
     check(!document.querySelector('#tab-home #select-master-sword-level') && !!document.querySelector('#tab-weapons #select-master-sword-level'),'Master Sword level is only displayed on the weapons page');
-    check(document.querySelector('.sword-setting').textContent.includes('全局状态'),'The weapon page explains that the level is global');
+    check(!!document.querySelector('#container-weapons .row-items .master-sword-level #select-master-sword-level'),'The Master Sword level control sits in the sword row');
     loadSavegameFiles([new File([image],'caption.png',{type:'image/png'}),new File([bytes],'game_data.sav')]);
     await wait();
     check(!document.getElementById('save-capture').hidden,'Web selected screenshot should be displayed');
@@ -1606,7 +1630,7 @@ async function equipmentSettingsChecks(fixtures, originalBase64){
         try{
             categories.forEach((category,index)=>{
                 const before=SavegameEditor._getEquipmentCount(category);
-                const row=document.querySelector('#container-'+category+' .row-items');
+                const row=Array.from(document.querySelectorAll('#container-'+category+' .row-items')).find(row=>SavegameEditor._loadItemName(Number(row.dataset.itemIndex))!=='Weapon_Sword_070');
                 const i=Number(row.dataset.itemIndex);
                 SavegameEditor.copyItem(i);
                 equal(SavegameEditor._getEquipmentCount(category),before,'Copy is blocked when the pouch is full');
