@@ -335,7 +335,7 @@ async function equipmentEquipChecks(fixtures,originalBase64){
     const slots=category=>SavegameEditor._getItemIndicesForCategory(category);
     const arrows=()=>slots('bows').filter(i=>SavegameEditor.Constants.ARROW_IDS.includes(SavegameEditor._loadItemName(i)));
     const bows=()=>slots('bows').filter(i=>!SavegameEditor.Constants.ARROW_IDS.includes(SavegameEditor._loadItemName(i)));
-    const input=index=>document.querySelector('#container-'+SavegameEditor._getItemCategory(SavegameEditor._loadItemName(index))+' .row-items[data-item-index="'+index+'"] .item-equip input');
+    const input=index=>document.querySelector('#container-'+SavegameEditor._getItemCategory(SavegameEditor._loadItemName(index))+' .row-items[data-item-index="'+index+'"] .item-equip');
     try{
         await load(decode(fixture.data));showTab('weapons');
         const weapons=slots('weapons');
@@ -374,6 +374,8 @@ async function equipmentEquipChecks(fixtures,originalBase64){
         check(master!==undefined,'The fixture has a Master Sword');
         const masterRow=document.querySelector('#container-weapons .row-items[data-item-index="'+master+'"]');
         check(!!masterRow.querySelector('.master-sword-level #select-master-sword-level'),'The Master Sword level control sits in its row');
+        check(masterRow.children[0].firstElementChild && masterRow.children[0].firstElementChild.classList.contains('item-equip'),'The equip checkbox sits before the icon');
+        check(masterRow.querySelector('.master-sword-level').previousElementSibling.classList.contains('item-power'),'The sword level control follows the attack badge');
         const masterOption=SavegameEditor.selectItem.querySelector('option[value="Weapon_Sword_070"]');
         check(masterOption && masterOption.disabled,'Adding a second Master Sword is disabled');
         const beforeCopy=document.querySelectorAll('.item-number').length;

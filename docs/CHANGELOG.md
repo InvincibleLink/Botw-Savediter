@@ -1669,3 +1669,33 @@ Tainted canvases may not be exported.
 - `foodPresets` 409、`cookCalculator` 19、`locations` 54 等继续通过。
 - `npm test`、`BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`、`npm run test:desktop` 通过。
 - 未验证：游戏内穿戴 / 卸下防具、装备切换的实际显示；需求 4 待提供对比存档。
+
+## 2026-12-09 / R070：装备复选框与武器行对齐
+
+### 需求
+
+1. 装备、穿戴不再显示文字，只保留复选框，移到图标前面，不单独占一行。
+2. 武器、弓箭、盾牌页的耐久度输入框缩短。
+3. 武器名称垂直居中；大师之剑开光状态简化为“无 / 初阶 / 中阶 / 高阶”，用数字加状态显示，放在名称 + 攻击数值后面。
+
+### 实现
+
+- 装备勾选由“复选框 + 文字按钮”改为 16px 复选框，插入图标列的图标之前；装备 / 穿戴提示改由 `title` 与 `aria-label` 提供，不再占单独一行。
+- 装备页图标列由 64px 增至 88px 容纳复选框，耐久度列由 120px 收窄至 90px；其他列表同步使用 88px 图标列，保持各页列对齐。
+- 大师之剑等级框固定在大师之剑行的名称列内、攻击力徽标之后；下拉框改为 `box-sizing:border-box` 并收窄，避免在默认宽度下换行。选项文案改为“30 无 / 40 初阶 / 50 中阶 / 60 高阶”，非标准数值显示为“数值 自定义”。
+- 移除 `_placeMasterSwordLevel` 中针对旧装备控件位置的失效逻辑。
+
+### 涉及文件
+
+- `zelda-botw/js/zelda-botw.js`
+- `zelda-botw/index.html`
+- `zelda-botw/css/zelda-botw.css`
+- `test/editor-regression.cjs`
+
+### 验证
+
+- `npm test` 通过（1,368,958 项）；`BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test` 通过（1,564,053 项）；`npm run test:desktop` 通过。
+- `equipmentEquip` 增至 28 项：新增复选框位于图标前、大师之剑等级框位于攻击力徽标之后的断言；其余检查随控件结构更新选择器后通过。
+- 1024 / 721 / 480 布局检查继续通过。
+- 1400 与 1024 宽度截图核对：复选框位于图标前，大师之剑名称、攻击力与等级框在同一行并垂直居中。
+- 未验证：游戏内实际穿戴 / 装备后的显示。

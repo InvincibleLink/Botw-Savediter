@@ -577,36 +577,30 @@ SavegameEditor={
 	},
 	_updateItemEquip:function(i,itemRow){
 		var r=itemRow || this._getRowFromItemNumber(i);
-		if(!r || !r.children[1])return;
-		var id=this._loadItemName(i),group=this._equipGroup(id),cell=r.children[1];
-		var control=r.querySelector('.item-equip');
+		if(!r || !r.children[0])return;
+		var id=this._loadItemName(i),group=this._equipGroup(id),cell=r.children[0];
+		var input=cell.querySelector('.item-equip');
 		if(!group){
-			if(control)control.remove();
-			var staleBadge=r.querySelector('.item-equipped-badge');
-			if(staleBadge)staleBadge.remove();
+			if(input)input.remove();
 			r.classList.remove('item-equipped');
 			return;
 		}
-		if(!control){
-			control=document.createElement('label');
-			control.className='item-equip';
-			var newInput=document.createElement('input');
-			newInput.type='checkbox';
-			newInput.dataset.itemIndex=String(i);
-			newInput.addEventListener('change',function(){SavegameEditor._changeEquip(Number(this.dataset.itemIndex),this.checked);});
-			var text=document.createElement('span');
-			control.append(newInput,text);
-			cell.appendChild(control);
+		if(!input){
+			input=document.createElement('input');
+			input.type='checkbox';
+			input.className='item-equip';
+			input.addEventListener('change',function(){SavegameEditor._changeEquip(Number(this.dataset.itemIndex),this.checked);});
 		}
-		var input=control.querySelector('input');
 		input.id='equip-item-'+i;
 		input.dataset.itemIndex=String(i);
+		var label=group==='arrows'?'装备箭矢':(group.indexOf('clothes-')===0?'穿戴':'装备');
+		input.title=label;
+		input.setAttribute('aria-label',label);
 		var disabled=group==='arrows' && !this._hasNormalBowEquipped();
 		var equipped=!disabled && typeof this.Offsets.ITEMS_EQUIPPED==='number' && tempFile.readU32(this.Offsets.ITEMS_EQUIPPED+i*8)!==0;
 		input.disabled=disabled;
 		input.checked=equipped;
-		var action=group==='arrows'?'装备箭矢':(group.indexOf('clothes-')===0?'穿戴':'装备');
-		control.querySelector('span').textContent=equipped?'已'+action:action;
+		if(cell.firstChild!==input)cell.insertBefore(input,cell.firstChild);
 		r.classList.toggle('item-equipped',equipped);
 	},
 	_hasMasterSword:function(){
@@ -634,8 +628,6 @@ SavegameEditor={
 		if(masterRow){
 			var cell=masterRow.children[1],holder=cell.querySelector('.master-sword-level');
 			if(!holder){holder=document.createElement('span');holder.className='master-sword-level';cell.appendChild(holder);}
-			var equipControl=cell.querySelector('.item-equip');
-			if(equipControl && holder.nextElementSibling!==equipControl)cell.insertBefore(holder,equipControl);
 			if(select.parentElement!==holder)holder.appendChild(select);
 			if(preview && preview.parentElement!==holder){preview.hidden=true;holder.appendChild(preview);}
 		}else{
@@ -1074,7 +1066,7 @@ SavegameEditor={
 			if([30,40,50,60].indexOf(level)>=0 && full===(level===60) && trialMatches){
 				sword.value=String(level);
 			}else{
-				var customSword=new Option('自定义：附加 '+power+'，觉醒'+(full?'是':'否'),'custom');
+				var customSword=new Option((30+power)+' 自定义','custom');
 				customSword.dataset.custom='1';sword.add(customSword);sword.value='custom';
 			}
 		}

@@ -1699,10 +1699,10 @@ span.tips {
 .inventory-tab .row-items, .numbered-tab .row-items {
     display: grid;
     /* The last column holds the actions cell (upgrade + delete); 136px keeps both buttons inside the list. */
-    grid-template-columns: 64px minmax(150px, 1fr) 240px 136px;
+    grid-template-columns: 88px minmax(150px, 1fr) 240px 136px;
     align-items: center;
     gap: 12px;
-    min-width: 646px;
+    min-width: 690px;
 }
 
 .inventory-tab .row-items > .columns, .numbered-tab .row-items > .columns {
@@ -1725,11 +1725,11 @@ span.tips {
 
 #tab-food .row-items, #tab-food .item-list-header {
     display: grid;
-    grid-template-columns: 64px minmax(150px, 1fr) 196px 120px 136px;
+    grid-template-columns: 88px minmax(150px, 1fr) 196px 120px 136px;
     align-items: center;
     gap: 12px;
     padding: 10px;
-    min-width: 734px;
+    min-width: 758px;
     box-sizing: border-box;
 }
 
@@ -1764,10 +1764,10 @@ span.tips {
 
 .equipment-tab .row-items, .equipment-tab .item-list-header {
     display: grid;
-    grid-template-columns: 64px minmax(150px, 1fr) 300px 120px 136px;
+    grid-template-columns: 88px minmax(150px, 1fr) 300px 90px 136px;
     align-items: center;
     gap: 12px;
-    min-width: 838px;
+    min-width: 832px;
     padding: 10px;
     box-sizing: border-box;
 }
@@ -1797,6 +1797,7 @@ span.tips {
     min-width: 0;
 }
 
+.equipment-tab .row-items > .c2 input { width:100% !important; min-width:0; }
 .equipment-tab .item-name {
     overflow-wrap: anywhere;
 }
@@ -2032,15 +2033,13 @@ i.tab-icon.map, button:active > i.tab-icon.map, button.active > i.tab-icon.map {
 .food-calculator .food-preset-preview, .food-presets .food-preset-preview { margin:0; padding-left:0; }
 @media (max-width:900px) { #cook-slots { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:480px) { #cook-slots { grid-template-columns:1fr; } }
-.item-equip { display:inline-flex; align-items:center; gap:7px; flex-basis:100%; max-width:170px; margin-left:6px; padding:3px 8px; border:1px solid #4a58867d; border-radius:5px; background:rgb(187 221 250 / 8%); color:#d8c9a3; font-size:13px; white-space:nowrap; cursor:pointer; }
-.item-equip:hover { border-color:#b99f65; }
-.item-equip input { width:16px; height:16px; margin:0; accent-color:#51a451; }
-.item-equip input:disabled { opacity:.35; }
+.item-equip { flex:none; width:16px; height:16px; margin:0 4px 0 0; accent-color:#51a451; cursor:pointer; }
+.item-equip:disabled { opacity:.35; }
 .item-equipped .item-name { color:#ffdf86; }
-.item-equipped .item-equip { color:#9be29b; }
 #master-sword-setting { display:none; }
 .master-sword-level { display:inline-flex; align-items:center; margin-left:6px; }
-.master-sword-level select { width:130px; }
+.master-sword-level select { width:96px; font-size:12px; box-sizing:border-box; }
+#the-editor .master-sword-level select { padding-right:24px !important; }
 .food-effect { display:inline-block; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; vertical-align:middle; color:#ffdc88; font-size:12px; white-space:nowrap; flex:0 1 auto; }
 
 .map-marker.custom { background:#bb405a; }
