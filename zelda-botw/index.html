@@ -168,6 +168,23 @@
             <div class="seven columns"><label for="number-relic-rito">英杰力巴尔的勇猛剩余使用次数</label></div>
             <div class="two columns text-right"><input id="number-relic-rito" class="small" type="text"/></div>
         </div>
+        <!-- 英杰技能冷却：读写场地与海拉鲁城堡两套剩余秒数 -->
+        <div class="row row-items">
+            <div class="seven columns"><label for="number-cooldown-water">米法的祈福冷却（秒）</label></div>
+            <div class="two columns text-right"><input id="number-cooldown-water" class="small" type="number" min="0" step="0.1"/></div>
+        </div>
+        <div class="row row-items">
+            <div class="seven columns"><label for="number-cooldown-electric">乌尔波扎的愤怒冷却（秒）</label></div>
+            <div class="two columns text-right"><input id="number-cooldown-electric" class="small" type="number" min="0" step="0.1"/></div>
+        </div>
+        <div class="row row-items">
+            <div class="seven columns"><label for="number-cooldown-fire">达克尔克的守护冷却（秒）</label></div>
+            <div class="two columns text-right"><input id="number-cooldown-fire" class="small" type="number" min="0" step="0.1"/></div>
+        </div>
+        <div class="row row-items">
+            <div class="seven columns"><label for="number-cooldown-wind">力巴尔的勇猛冷却（秒）</label></div>
+            <div class="two columns text-right"><input id="number-cooldown-wind" class="small" type="number" min="0" step="0.1"/></div>
+        </div>
         <!-- 摩托车 -->
         <div class="row row-items" id="row-motorcycle">
             <div class="seven columns"><label for="checkbox-motorcycle">摩托车</label></div>
@@ -250,7 +267,7 @@
         <div class="row row-items" id="row-current-stamina">
             <div class="seven columns"><label for="number-current-stamina">当前耐力</label><span class="home-setting-detail">按圈计算，可填小数；保存时不会超过最大耐力。</span></div>
             <div class="two columns w200">
-                <input id="number-current-stamina" class="text-right full-width" type="number" min="0" step="0.01"/>
+                <input id="number-current-stamina" class="text-right full-width" type="number" min="0" step="0.001"/>
             </div>
         </div>
         <!-- 坐标 (需要内存编辑器) -->
@@ -611,7 +628,7 @@
             <p class="about-name">《塞尔达传说：旷野之息》存档编辑器</p>
             <p class="about-desc">网页版与桌面版共用同一份界面。桌面版通过系统对话框打开存档并直接覆盖保存，覆盖前会自动生成同名 <code>.sav.bak</code> 备份。</p>
             <dl class="about-meta">
-                <div><dt>界面版本</dt><dd>R070 · 2026-12-09</dd></div>
+                <div><dt>界面版本</dt><dd>R071 · 2026-12-11</dd></div>
                 <div><dt>汉化作者</dt><dd><a href="https://rainforest-kailous.notion.site/" target="_blank" rel="noopener">RainForest</a></dd></div>
                 <div><dt>项目源码</dt><dd><a href="https://github.com/kailous/Botw-Savediter" target="_blank" rel="noopener">github.com/kailous/Botw-Savediter</a></dd></div>
                 <div><dt>原版编辑器</dt><dd><a href="https://github.com/marcrobledo/savegame-editors/tree/master/zelda-botw" target="_blank" rel="noopener">Marc Robledo</a></dd></div>

@@ -591,3 +591,14 @@ git diff --check
 - `npm test`、`BOTW_TEST_SAVE=test/game_data_master_sword_180.sav npm test`、`npm run test:desktop` 均通过。
 - 1400 与 1024 宽度截图核对：复选框位于图标前，大师之剑名称、攻击力与等级框同一行且垂直居中。
 - 未验证：游戏内实际穿戴 / 装备后的显示。
+
+### R071 剩余状态与英杰技能冷却
+
+- 新增 `championCooldowns` 9 项，使用 `test/save/英杰技能剩余时间对比/1.米法守护已重置-林克3心/game_data.sav`：
+  - 对比存档载入 3 颗心，四个冷却输入均为 0 秒。
+  - 将米法冷却改为 457.5 秒后保存，`WaterSupportReuseTimeInField` 与 `InCastle` 均为 457.5。
+  - 当前心心 1.25 颗写为 5（四分之一颗单位）；当前耐力 0.5 圈写为 500。
+  - 最大心心/耐力下拉没有匹配项时，保存保留存档原有最大值，不清零。
+- 当前心心/耐力四个偏移改用哈希表直接定位；最大字段缺失或下拉值无效时回退到存档最大值，不再写入 0/NaN；耐力显示精度改为 0.001 圈。
+- `npm test` 通过（`checks` 1,368,958，`equipmentEquip` 28、`championCooldowns` 9）。
+- 未验证：游戏内血条、耐力圈与技能冷却的实际显示；第三份“剩余 7 分 37 秒”对比存档缺失，冷却秒数的非零单位尚未用真实存档校验。

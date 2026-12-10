@@ -1699,3 +1699,35 @@ Tainted canvases may not be exported.
 - 1024 / 721 / 480 布局检查继续通过。
 - 1400 与 1024 宽度截图核对：复选框位于图标前，大师之剑名称、攻击力与等级框在同一行并垂直居中。
 - 未验证：游戏内实际穿戴 / 装备后的显示。
+
+## 2026-12-11 / R071：剩余状态与英杰技能冷却
+
+### 需求
+
+1. 首页“剩余心心”编辑不起作用；希望剩余心心与精力可以准确编辑。
+2. 支持修改英杰技能冷却时间。
+3. 使用 `test/save/英杰技能剩余时间对比` 的对比存档定位心心与冷却字段。
+
+### 对比结论
+
+- 两份可用存档仅 `CurrentHart`（`0xbe9bc993`）不同：3 颗心为 12，半颗心为 2，确认现有偏移和“四分之一颗”单位正确；`MaxHartValue`、`BreakHartValue`、`FreezeHartValue` 与耐力字段一致。
+- 两份存档的 `Water/Fire/Electric/WindSupportReuseTimeInField/InCastle` 均为 0，对应“冷却已重置”；第三份“剩余 7 分 37 秒”目录为空，尚无用于校验非零值的存档。
+
+### 实现
+
+- 当前心心/耐力读取：`MAX_HEARTS`、`CURRENT_HEARTS`、`MAX_STAMINA`、`STAMINA_CURRENT` 四个偏移改为通过哈希表直接定位，避免有序扫描在记录顺序不同的存档中漏掉字段；当最大字段缺失或下拉值无效时不再参与截断，保存时保留存档内原最大值，避免把有效输入写成 0 或 NaN。
+- 当前耐力显示改为 0.001 圈精度，输入 `step` 改为 0.001。
+- 新增 4 个“英杰技能冷却（秒）”输入：米法的祈福、乌尔波扎的愤怒、达克尔克的守护、力巴尔的勇猛；读写 `Water/Electric/Fire/WindSupportReuseTimeInField` 与 `InCastle` 八个浮点字段。只有用户改动过才写入；编辑时场地与城堡两套秒数写成同一值。
+- 冷却哈希通过 `_hashOffsetMap()` 直接查找，不依赖有序哈希表。
+
+### 涉及文件
+
+- `zelda-botw/js/zelda-botw.js`
+- `zelda-botw/index.html`
+- `test/editor-regression.cjs`
+
+### 验证
+
+- 新增 `championCooldowns` 9 项：对比存档载入 3 颗心、冷却 0 秒；写入 457.5 秒后 `InField` 与 `InCastle` 均为 457.5；心心写入 1.25 颗得到 5；耐力写入 0.5 圈得到 500；最大心心/耐力下拉无匹配项时保存不清零原最大值。
+- `npm test` 通过（`checks` 1,368,958，`equipmentEquip` 28、`championCooldowns` 9）。
+- 未验证：游戏内血条、耐力圈与技能冷却的实际显示；第三份冷却对比存档缺失。

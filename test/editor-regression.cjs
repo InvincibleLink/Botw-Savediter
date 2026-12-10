@@ -24,6 +24,8 @@ const footprintPath=path.join(root,'test/save/footprint-shrine-probes/15-shrines
 const footprintFixture=existsSync(footprintPath)?readFileSync(footprintPath).toString('base64'):null;
 const zeldaSavePath=path.join(root,'test/save/footprint-zelda/game_data.sav');
 const zeldaSave=existsSync(zeldaSavePath)?readFileSync(zeldaSavePath).toString('base64'):null;
+const cooldownSavePath=path.join(root,'test/save/英杰技能剩余时间对比/1.米法守护已重置-林克3心/game_data.sav');
+const cooldownSave=existsSync(cooldownSavePath)?readFileSync(cooldownSavePath).toString('base64'):null;
 const isUserMaterialFixture=createHash('sha256').update(Buffer.from(saveData,'base64')).digest('hex')==='2b70a17412d68ddfeccef4dcf4caadd6247bf568e5f5a17dbbd66ab3011d60eb';
 const profile = mkdtempSync(path.join(tmpdir(), 'botw-editor-test-'));
 const chrome = spawn(chromePath, [
@@ -102,6 +104,7 @@ async function main(){
     const foodPresets = await evaluate('('+foodPresetChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+','+JSON.stringify(zeldaSave)+')');
     const cookCalculator = await evaluate('('+cookCalculatorChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
     const equipmentEquip = await evaluate('('+equipmentEquipChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
+    const championCooldowns = cooldownSave ? await evaluate('('+championCooldownChecks.toString()+')('+JSON.stringify(cooldownSave)+')') : {checks:0};
     const footprint = await evaluate('('+footprintChecks.toString()+')('+JSON.stringify(footprintFixture)+','+JSON.stringify(saveData)+')');
     const map = await evaluate('('+mapChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+','+JSON.stringify(trackerFixture)+')');
     const handle=await evaluate(`(()=>{document.getElementById('map-tools-handle').scrollIntoView({block:'center'});const r=document.getElementById('map-tools-handle').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
@@ -225,7 +228,7 @@ async function main(){
     assert.ok(tabWidths.home===tabWidths.weapons && tabWidths.towers===tabWidths.home && tabWidths.shrines===tabWidths.home,'Non-map pages keep one shared width on a large window: '+JSON.stringify(tabWidths));
     assert.ok(Math.abs(tabWidths.homeRow-tabWidths.weaponRow)<2 && Math.abs(tabWidths.towerRow-tabWidths.weaponRow)<20 && Math.abs(tabWidths.shrineRow-tabWidths.weaponRow)<20,'Home and location rows match the inventory row width (scrollbar allowance): '+JSON.stringify(tabWidths));
     assert.deepEqual(uncaught,[],'No uncaught JavaScript errors');
-    console.log('PASS',path.basename(fixture),JSON.stringify({...result,modifiers,equipmentSettings,extras,runes,locations,selectorFiltering,reorder,modifierBadges,obliterator,durability,inventoryQuests,expansion,foodPresets,cookCalculator,equipmentEquip,footprint,map}));
+    console.log('PASS',path.basename(fixture),JSON.stringify({...result,modifiers,equipmentSettings,extras,runes,locations,selectorFiltering,reorder,modifierBadges,obliterator,durability,inventoryQuests,expansion,foodPresets,cookCalculator,equipmentEquip,championCooldowns,footprint,map}));
 }
 
 async function foodPresetChecks(fixtures,originalBase64,zeldaBase64){
@@ -406,6 +409,35 @@ async function equipmentEquipChecks(fixtures,originalBase64){
     } finally {
         await load(original);
     }
+    return {checks};
+}
+
+async function championCooldownChecks(fixtureBase64){
+    let checks=0;const check=(v,m)=>{if(!v)throw new Error(m);checks++};
+    const equal=(a,b,m)=>check(JSON.stringify(a)===JSON.stringify(b),m+': '+JSON.stringify({actual:a,expected:b}));
+    const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+    async function load(data){loadSavegameFiles([new File([data],'game_data.sav')]);for(let i=0;i<200;i++){if(tempFile&&tempFile._u8array&&document.getElementById('icon0')){await new Promise(r=>setTimeout(r,80));return}await new Promise(r=>setTimeout(r,20))}throw new Error('Cooldown fixture failed to load')}
+    await load(decode(fixtureBase64));showTab('home');
+    const offsets=SavegameEditor._hashOffsetMap();
+    const entry=SavegameEditor.Constants.CHAMPION_COOLDOWNS[0];
+    check(typeof offsets[entry.field]==='number' && typeof offsets[entry.castle]==='number','The fixture has field and castle cooldown values');
+    equal(document.getElementById('number-current-hearts').value,'3','The fixture loads three hearts');
+    equal(document.getElementById('number-cooldown-water').value,'0','A reset cooldown loads as zero seconds');
+    const cooldown=document.getElementById('number-cooldown-water');cooldown.value='457.5';cooldown.dispatchEvent(new Event('input',{bubbles:true}));
+    SavegameEditor.save();
+    check(Math.abs(tempFile.readF32(offsets[entry.field])-457.5)<0.01,'Saving writes the field cooldown');
+    check(Math.abs(tempFile.readF32(offsets[entry.castle])-457.5)<0.01,'Saving writes the castle cooldown');
+    const hearts=document.getElementById('number-current-hearts');hearts.value='1.25';hearts.dispatchEvent(new Event('input',{bubbles:true}));
+    SavegameEditor.save();
+    equal(tempFile.readU32(SavegameEditor.Offsets.CURRENT_HEARTS),5,'Quarter hearts are written exactly');
+    const stamina=document.getElementById('number-current-stamina');stamina.value='0.5';stamina.dispatchEvent(new Event('input',{bubbles:true}));
+    SavegameEditor.save();
+    check(Math.abs(tempFile.readF32(SavegameEditor.Offsets.STAMINA_CURRENT)-500)<0.01,'Stamina is written exactly');
+    const maxHeartsSelect=document.getElementById('select-max-hearts');maxHeartsSelect.value='124';
+    document.getElementById('select-max-stamina').value='999';
+    SavegameEditor.save();
+    equal(tempFile.readU32(SavegameEditor.Offsets.MAX_HEARTS),12,'A blank max-heart selector keeps the stored maximum');
+    check(Math.abs(tempFile.readF32(SavegameEditor.Offsets.MAX_STAMINA)-3000)<0.01,'A blank max-stamina selector keeps the stored maximum');
     return {checks};
 }
 

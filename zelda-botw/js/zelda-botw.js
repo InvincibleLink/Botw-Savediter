@@ -161,6 +161,15 @@ SavegameEditor={
 		ARROW_IDS:['NormalArrow','FireArrow','IceArrow','ElectricArrow','BombArrow_A','AncientArrow'],
 		POUCH_LIMITS:{weapons:{min:8,max:20,offset:'POUCH_WEAPONS',label:'武器'},bows:{min:5,max:13,offset:'POUCH_BOWS',label:'弓'},shields:{min:4,max:20,offset:'POUCH_SHIELDS',label:'盾牌'}},
 		RUNES:{magnet:'RUNE_MAGNET',bomb:'RUNE_BOMB',bombPlus:'RUNE_BOMB_PLUS',ice:'RUNE_ICE',stasis:'RUNE_STASIS',stasisPlus:'RUNE_STASIS_PLUS',camera:'RUNE_CAMERA'},
+		/* Champion ability cooldown timers, stored as remaining seconds per area.
+		   Hashes come from zelda-botw.hashes.csv; write both so the ability is
+		   ready in the field and inside Hyrule Castle. */
+		CHAMPION_COOLDOWNS:[
+			{id:'number-cooldown-water',field:0x2c5d8d95,castle:0xa0b0eaed},
+			{id:'number-cooldown-electric',field:0x3738e32c,castle:0x121684ab},
+			{id:'number-cooldown-fire',field:0x40840821,castle:0x6cd044fd},
+			{id:'number-cooldown-wind',field:0x7ef82330,castle:0x65e1824}
+		],
 		HERO_SOUL_FLAGS:{Zora:[224516052,4148013371],Rito:[2109344008,2280028135],Goron:[4282952309,3473344994],Gerudo:[2389805264,3760898452]},
 
 		//缺少版本：1.1.1、1.1.2 和 1.4.1
@@ -1115,6 +1124,45 @@ SavegameEditor={
 			Object.keys(flags).forEach(function(key){if(typeof self.Offsets[key]==='number')tempFile.writeU32(self.Offsets[key],Number(flags[key]))});
 			sword.dataset.dirty='0';
 		}
+	},
+	/* Resolve health offsets straight from the hash table; the ordered scan can
+	   miss a field when a save stores its records in a different order. */
+	_resolveHealthOffsets:function(){
+		var map=this._hashOffsetMap();
+		var hashes={MAX_HEARTS:0x2906f327,CURRENT_HEARTS:0xbe9bc993,MAX_STAMINA:0x3adff047,STAMINA_CURRENT:0x58af5eac};
+		var offsets=this.Offsets;
+		Object.keys(hashes).forEach(function(key){
+			if(typeof map[hashes[key]]==='number')offsets[key]=map[hashes[key]];
+		});
+	},
+	_loadChampionCooldowns:function(){
+		var offsets=this._hashOffsetMap();
+		this.Constants.CHAMPION_COOLDOWNS.forEach(function(entry){
+			var input=document.getElementById(entry.id);
+			if(!input)return;
+			var fieldOffset=offsets[entry.field],castleOffset=offsets[entry.castle];
+			var available=typeof fieldOffset==='number'||typeof castleOffset==='number';
+			input.disabled=!available;
+			input.dataset.dirty='0';
+			if(!available){input.value='';return;}
+			/* Display the field timer; the stored float stays untouched until edited. */
+			var source=typeof fieldOffset==='number'?fieldOffset:castleOffset;
+			input.value=String(Math.round(tempFile.readF32(source)*100)/100);
+			input.oninput=function(){this.dataset.dirty='1';};
+			input.onchange=function(){this.dataset.dirty='1';};
+		});
+	},
+	_saveChampionCooldowns:function(){
+		var offsets=this._hashOffsetMap();
+		this.Constants.CHAMPION_COOLDOWNS.forEach(function(entry){
+			var input=document.getElementById(entry.id);
+			if(!input || input.disabled || input.dataset.dirty!=='1')return;
+			var seconds=parseFloat(input.value);
+			if(!isFinite(seconds) || seconds<0)return;
+			if(typeof offsets[entry.field]==='number')tempFile.writeF32(offsets[entry.field],seconds);
+			if(typeof offsets[entry.castle]==='number')tempFile.writeF32(offsets[entry.castle],seconds);
+			input.dataset.dirty='0';
+		});
 	},
 	_getArrayRecordCount:function(offset){
 		if(typeof offset!=='number')
@@ -3012,17 +3060,23 @@ SavegameEditor={
 
 		/* prepare editor */
 		/* 准备编辑器 */
+		this._resolveHealthOffsets();
 		setValue('rupees', tempFile.readU32(this.Offsets.RUPEES));
 		setValue('mons', tempFile.readU32(this.Offsets.MONS));
-		var maxHearts=tempFile.readU32(this.Offsets.MAX_HEARTS);
-		setValue('max-hearts', maxHearts);
-		setValue('max-stamina', tempFile.readU32(this.Offsets.MAX_STAMINA));
+		var maxHearts=typeof this.Offsets.MAX_HEARTS==='number'?tempFile.readU32(this.Offsets.MAX_HEARTS):NaN;
+		if(isFinite(maxHearts) && maxHearts>0)setValue('max-hearts', maxHearts);
+		if(typeof this.Offsets.MAX_STAMINA==='number')setValue('max-stamina', tempFile.readU32(this.Offsets.MAX_STAMINA));
 
 		var currentHeartsRow=document.getElementById('row-current-hearts');
 		var currentHeartsField=document.getElementById('number-current-hearts');
 		if(typeof this.Offsets.CURRENT_HEARTS==='number'){
-			var currentHearts=Math.min(tempFile.readU32(this.Offsets.CURRENT_HEARTS),maxHearts);
-			currentHeartsField.max=String(maxHearts/4);
+			var currentHearts=tempFile.readU32(this.Offsets.CURRENT_HEARTS);
+			if(isFinite(maxHearts) && maxHearts>0){
+				currentHearts=Math.min(currentHearts,maxHearts);
+				currentHeartsField.max=String(maxHearts/4);
+			}else{
+				currentHeartsField.removeAttribute('max');
+			}
 			currentHeartsField.value=String(currentHearts/4);
 			currentHeartsRow.style.display='flex';
 		}else{
@@ -3031,10 +3085,15 @@ SavegameEditor={
 		var currentStaminaRow=document.getElementById('row-current-stamina');
 		var currentStaminaField=document.getElementById('number-current-stamina');
 		if(typeof this.Offsets.STAMINA_CURRENT==='number'){
-			var maxStaminaValue=tempFile.readF32(this.Offsets.MAX_STAMINA);
-			var currentStamina=Math.max(0,Math.min(tempFile.readF32(this.Offsets.STAMINA_CURRENT),maxStaminaValue));
-			currentStaminaField.max=String(maxStaminaValue/1000);
-			currentStaminaField.value=String(Math.round(currentStamina/10)/100);
+			var maxStaminaValue=typeof this.Offsets.MAX_STAMINA==='number'?tempFile.readF32(this.Offsets.MAX_STAMINA):NaN;
+			var currentStamina=Math.max(0,tempFile.readF32(this.Offsets.STAMINA_CURRENT));
+			if(isFinite(maxStaminaValue) && maxStaminaValue>0){
+				currentStamina=Math.min(currentStamina,maxStaminaValue);
+				currentStaminaField.max=String(maxStaminaValue/1000);
+			}else{
+				currentStaminaField.removeAttribute('max');
+			}
+			currentStaminaField.value=String(Math.round(currentStamina)/1000);
 			currentStaminaRow.style.display='flex';
 		}else{
 			currentStaminaRow.style.display='none';
@@ -3050,6 +3109,7 @@ SavegameEditor={
 		setValue('relic-gerudo', tempFile.readU32(this.Offsets.RELIC_GERUDO));
 		setValue('relic-goron', tempFile.readU32(this.Offsets.RELIC_GORON));
 		setValue('relic-rito', tempFile.readU32(this.Offsets.RELIC_RITO));
+		this._loadChampionCooldowns();
 
 		setValue('koroks', tempFile.readU32(this.Offsets.KOROK_SEED_COUNTER));
 		setValue('defeated-hinox', tempFile.readU32(this.Offsets.DEFEATED_HINOX_COUNTER));
@@ -3150,28 +3210,41 @@ SavegameEditor={
 			if(playtime!==null)tempFile.writeU32(this.Offsets.PLAYTIME, playtime);
 			playtimeField.dataset.dirty='0';
 		}
-		tempFile.writeU32(this.Offsets.MAX_HEARTS, getValue('max-hearts'));
+		/* Only overwrite the maxima when the selector holds a usable value; a
+		   nonstandard save (for example 31 hearts) leaves the selector blank and
+		   must keep its stored maximum instead of writing zero. */
+		var maxHearts=Number(getValue('max-hearts'));
+		if(!isFinite(maxHearts) || maxHearts<=0)
+			maxHearts=typeof this.Offsets.MAX_HEARTS==='number'?tempFile.readU32(this.Offsets.MAX_HEARTS):NaN;
+		else if(typeof this.Offsets.MAX_HEARTS==='number')
+			tempFile.writeU32(this.Offsets.MAX_HEARTS, maxHearts);
 		if(typeof this.Offsets.CURRENT_HEARTS==='number'){
-			var maxHearts=getValue('max-hearts');
 			var currentHearts=parseFloat(document.getElementById('number-current-hearts').value);
 			if(!isFinite(currentHearts))
-				currentHearts=maxHearts/4;
-			currentHearts=Math.max(0,Math.min(maxHearts,Math.round(currentHearts*4)));
+				currentHearts=isFinite(maxHearts)?maxHearts/4:0;
+			currentHearts=Math.max(0,Math.round(currentHearts*4));
+			if(isFinite(maxHearts) && maxHearts>0)currentHearts=Math.min(currentHearts,maxHearts);
 			tempFile.writeU32(this.Offsets.CURRENT_HEARTS, currentHearts);
 		}
-		tempFile.writeU32(this.Offsets.MAX_STAMINA, getValue('max-stamina'));
+		var maxStaminaBits=Number(getValue('max-stamina'));
+		if(!isFinite(maxStaminaBits) || maxStaminaBits<=0)
+			maxStaminaBits=typeof this.Offsets.MAX_STAMINA==='number'?tempFile.readU32(this.Offsets.MAX_STAMINA):NaN;
+		else if(typeof this.Offsets.MAX_STAMINA==='number')
+			tempFile.writeU32(this.Offsets.MAX_STAMINA, maxStaminaBits);
 		if(typeof this.Offsets.STAMINA_CURRENT==='number'){
-			var maxStaminaValue=tempFile.readF32(this.Offsets.MAX_STAMINA);
+			var maxStaminaValue=isFinite(maxStaminaBits)?this._staminaBitsToValue(maxStaminaBits):NaN;
 			var currentStamina=parseFloat(document.getElementById('number-current-stamina').value);
 			if(!isFinite(currentStamina))
-				currentStamina=maxStaminaValue/1000;
-			currentStamina=Math.max(0,Math.min(maxStaminaValue,currentStamina*1000));
+				currentStamina=isFinite(maxStaminaValue)?maxStaminaValue/1000:0;
+			currentStamina=Math.max(0,currentStamina*1000);
+			if(isFinite(maxStaminaValue) && maxStaminaValue>0)currentStamina=Math.min(currentStamina,maxStaminaValue);
 			tempFile.writeF32(this.Offsets.STAMINA_CURRENT, currentStamina);
 		}
 
 		tempFile.writeU32(this.Offsets.RELIC_GERUDO, getValue('relic-gerudo'));
 		tempFile.writeU32(this.Offsets.RELIC_GORON, getValue('relic-goron'));
 		tempFile.writeU32(this.Offsets.RELIC_RITO, getValue('relic-rito'));
+		this._saveChampionCooldowns();
 
 		tempFile.writeU32(this.Offsets.KOROK_SEED_COUNTER, getValue('koroks'));
 		tempFile.writeU32(this.Offsets.DEFEATED_HINOX_COUNTER, getValue('defeated-hinox'));
