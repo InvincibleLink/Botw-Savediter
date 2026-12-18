@@ -99,7 +99,7 @@ async function main(){
     const modifierBadges = await evaluate('('+modifierBadgeChecks.toString()+')('+JSON.stringify(saveData)+')');
     const obliterator = await evaluate('('+obliteratorChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
     const durability = await evaluate('('+durabilityChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
-    const inventoryQuests = await evaluate('('+inventoryQuestChecks.toString()+')('+JSON.stringify(saveData)+')');
+    const inventoryQuests = await evaluate('('+inventoryQuestChecks.toString()+')('+JSON.stringify(saveData)+','+JSON.stringify(featureFixtures[0]?.data || null)+')');
     const expansion = await evaluate('('+expansionChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
     const foodPresets = await evaluate('('+foodPresetChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+','+JSON.stringify(zeldaSave)+')');
     const cookCalculator = await evaluate('('+cookCalculatorChecks.toString()+')('+JSON.stringify(featureFixtures)+','+JSON.stringify(saveData)+')');
@@ -2338,7 +2338,7 @@ async function browserChecks(base64, isUserMaterialFixture){
     return {checks,initialCount,deleted,copied,afterReopen};
 }
 
-async function inventoryQuestChecks(originalBase64){
+async function inventoryQuestChecks(originalBase64,dlcBase64){
     let checks=0;
     const check=(value,message)=>{if(!value)throw new Error(message);checks++};
     const equal=(actual,expected,message)=>check(JSON.stringify(actual)===JSON.stringify(expected),message+': '+JSON.stringify({actual,expected}));
@@ -2416,7 +2416,36 @@ async function inventoryQuestChecks(originalBase64){
         check(itemRows('materials').every(row=>rawValue(Number(row.dataset.itemIndex))===999),'Bulk material quantities survive save and reimport');
 
         alerts.length=0;
-        SavegameEditor.unlockAllMemories();
+        // Clear pre-completed flags in the in-memory copy so the test observes real writes.
+        const resetFlags=names=>names.forEach(name=>{
+            if(flagValue(name)!==null)tempFile.writeU32(offsets[BOTW_QUESTS.hash(name)],0);
+        });
+        const clickUnlock=label=>{
+            const button=Array.from(document.querySelectorAll('#tab-home button')).find(b=>b.textContent==='解锁全部'+label);
+            check(!!button,'Home action exists: '+label);
+            button.click();
+        };
+        const {MAIN,SIDE,SHRINE,MEMORIES}=BOTW_QUESTS;
+        equal(new Set(SHRINE).size,42*3,'42 distinct shrine quests');
+        equal(new Set(MEMORIES).size,23,'18 base memories and 5 DLC memories');
+        resetFlags([...SHRINE,...MAIN,...SIDE,...MEMORIES]);
+        const before=tempFile._u8array.slice();
+        clickUnlock('神庙挑战');
+        check(alerts.at(-1).includes('42 项神庙挑战'),'Shrine count');
+        for(const name of SHRINE)equal(flagValue(name),1,'Shrine flag '+name);
+        // Restore just the allowed bytes in a copy to detect writes outside the journal.
+        const after=tempFile._u8array.slice();
+        for(const name of SHRINE){
+            const offset=offsets[BOTW_QUESTS.hash(name)];
+            after.set(before.subarray(offset,offset+4),offset);
+        }
+        check(after.every((value,i)=>value===before[i]),'Only shrine quest flags changed');
+        clickUnlock('神庙挑战');
+        check(alerts.at(-1).includes('新增 0 项'),'Repeated unlock is idempotent');
+        clickUnlock('回忆');
+        for(const name of MEMORIES){
+            if(flagValue(name)!==null)equal(flagValue(name),1,'Memory playback '+name);
+        }
         let memoryPresent=0;
         for(let i=0;i<=13;i++){
             const name='IsGet_MemoryPhoto_'+('000'+i).slice(-3);
@@ -2436,9 +2465,9 @@ async function inventoryQuestChecks(originalBase64){
         check(BOTW_QUESTS.SIDE.includes('TreasureHunt_touzoku08_Ready') && BOTW_QUESTS.SIDE.includes('bf2_collabo_Ready'),'DLC and collaboration mini challenges are included');
         check(!BOTW_QUESTS.SIDE.includes('HatenoMini_ThreeTree_Ready'),'Shrine quests are not listed as mini challenges');
         check(BOTW_QUESTS.SIDE.includes('GerudoMiniJewel_Finished') && !BOTW_QUESTS.SIDE.includes('GerudoMiniJewel_Finish'),'Per-quest completion suffix matches the quest data');
-        SavegameEditor.unlockAllQuests('side');
+        clickUnlock('迷你挑战');
         check(alerts[alerts.length-1].includes('迷你挑战'),'Side quest unlock reports its category');
-        check(alerts[alerts.length-1].includes('90 项迷你挑战'),'Side quest unlock reports the full group count');
+        check(alerts[alerts.length-1].includes(SIDE.filter(n=>n.endsWith('_Activated') && flagValue(n)!==null).length+' 项迷你挑战'),'Side quest unlock reports available groups');
         let sidePresent=0;
         for(const name of BOTW_QUESTS.SIDE){
             const value=flagValue(name);
@@ -2449,10 +2478,16 @@ async function inventoryQuestChecks(originalBase64){
         check(sidePresent>100,'Most side quest flags exist in the fixture: '+sidePresent);
 
         alerts.length=0;
-        SavegameEditor.unlockAllQuests('main');
+        // Closing the main quest warning must leave all main flags untouched.
+        const accept=MarcDialogs.confirm;
+        MarcDialogs.confirm=()=>{};
+        clickUnlock('主剧情挑战');
+        MarcDialogs.confirm=accept;
+        check(MAIN.every(name=>!flagValue(name)),'Cancelled main quest action');
+        clickUnlock('主剧情挑战');
         check(alerts[0].includes('请先备份存档'),'Main quest unlock asks for confirmation');
-        check(alerts[alerts.length-1].includes('情节挑战'),'Main quest unlock reports its category');
-        check(alerts[alerts.length-1].includes('20 项情节挑战'),'Main quest unlock reports the full group count');
+        check(alerts[alerts.length-1].includes('主剧情挑战'),'Main quest unlock reports its category');
+        check(alerts[alerts.length-1].includes(MAIN.filter(n=>n.endsWith('_Activated') && flagValue(n)!==null).length+' 项主剧情挑战'),'Main quest unlock reports available groups');
         let mainPresent=0;
         for(const name of BOTW_QUESTS.MAIN){
             const value=flagValue(name);
@@ -2467,8 +2502,20 @@ async function inventoryQuestChecks(originalBase64){
         await load(savedBytes);
         equal(flagValue('HatenoMini_CameraBoy_Finish'),1,'Side quest completion survives reimport');
         equal(flagValue('GanonQuest_Finished'),1,'Main quest completion survives reimport');
+        equal(flagValue('HatenoMini_ThreeTree_Finished'),1,'Shrine quest survives reimport');
+        equal(flagValue('IsPlayed_Demo109_1'),1,'Sword memory survives reimport');
+        equal(flagValue('IsPlayed_Demo138_0'),1,'Last photo memory survives reimport');
         if(flagValue('IsGet_MemoryPhoto_013')!==null)
             equal(flagValue('IsGet_MemoryPhoto_013'),1,'Memory unlock survives reimport');
+        // The default fixture predates DLC, so also exercise the expanded journal.
+        if(dlcBase64){
+            await load(decode(dlcBase64));
+            resetFlags([...MAIN,...SIDE,...MEMORIES]);
+            for(const label of ['主剧情挑战','迷你挑战','回忆'])clickUnlock(label);
+            SavegameEditor.save();
+            await load(tempFile._u8array.slice());
+            for(const name of [...MAIN,...SIDE,...MEMORIES])equal(flagValue(name),1,'DLC reimport '+name);
+        }
     }finally{
         MarcDialogs.alert=originalAlert;
         MarcDialogs.confirm=originalConfirm;

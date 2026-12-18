@@ -380,19 +380,25 @@ SavegameEditor={
 		}
 		return map;
 	},
-	_writeHashNames:function(names,value){
-		var offsets=this._hashOffsetMap();
-		var present=0,missing=0,changed=0;
-		for(var i=0;i<names.length;i++){
-			var offset=offsets[BOTW_QUESTS.hash(names[i])];
-			if(typeof offset!=='number'){missing++;continue;}
+	// 每个挑战的三个状态必须成组写入，避免缺少完成标记时只激活任务。
+	// 回忆和照片各自独立，允许本篇存档缺少 DLC 记录。
+	_unlockRecords:function(names,groupSize,offsets){
+		var present=0,changed=0;
+		for(var i=0;i<names.length;i+=groupSize){
+			var group=names.slice(i,i+groupSize).map(function(name){return offsets[BOTW_QUESTS.hash(name)];});
+			if(group.length!==groupSize || group.some(function(offset){return typeof offset!=='number';}))continue;
 			present++;
-			if(tempFile.readU32(offset)!==value){
-				tempFile.writeU32(offset,value);
-				changed++;
-			}
+			// 已完成的记录不重复写入，按任务统计本次变更。
+			var updated=false;
+			group.forEach(function(offset){
+				if(tempFile.readU32(offset)!==1){
+					tempFile.writeU32(offset,1);
+					updated=true;
+				}
+			});
+			if(updated)changed++;
 		}
-		return {present:present,missing:missing,changed:changed};
+		return {present:present,missing:names.length/groupSize-present,changed:changed};
 	},
 	_writeValueAtHash:function(hash,val){
 		var offset=this._searchHash(hash);
@@ -2603,28 +2609,44 @@ SavegameEditor={
 	},
 	unlockAllQuests:function(kind){
 		var self=this;
-		var main=kind==='main';
-		var apply=function(){
-			var result=self._writeHashNames(main?BOTW_QUESTS.MAIN:BOTW_QUESTS.SIDE,1);
-			var groups=main?BOTW_QUESTS.MAIN_GROUPS:BOTW_QUESTS.SIDE_GROUPS;
-			var label=main?'情节挑战':'迷你挑战';
-			var message='已解锁 '+groups+' 项'+label+'，写入 '+result.present+' 个状态标记。';
-			if(result.missing)message+='存档中缺少 '+result.missing+' 个对应记录，已跳过（可能是未安装 DLC 或存档版本不同）。';
-			MarcDialogs.alert(message+'请在游戏中打开冒险日志确认。');
+		var categories={
+			main:{label:'主剧情挑战',names:BOTW_QUESTS.MAIN},
+			shrine:{label:'神庙挑战',names:BOTW_QUESTS.SHRINE},
+			side:{label:'迷你挑战',names:BOTW_QUESTS.SIDE}
 		};
-		if(main)
-			MarcDialogs.confirm('解锁所有情节挑战会写入主线通关状态，可能影响通关后的世界（例如城堡与血月状态）。请先备份存档。继续？',apply);
+		// 未识别的入口不能默认改写其他分类。
+		if(!Object.prototype.hasOwnProperty.call(categories,kind)){
+			console.warn('未知挑战类型',kind);
+			return;
+		}
+		var category=categories[kind];
+		var apply=function(){
+			var result=self._unlockRecords(category.names,3,self._hashOffsetMap());
+			self._reportUnlock(category.label,'项',result);
+		};
+		// 确认之前不修改主线，取消时保留原进度。
+		if(kind==='main')
+			MarcDialogs.confirm('解锁全部主剧情挑战会将主线标记为已完成，可能影响后续剧情。请先备份存档。是否继续？',apply);
 		else
 			apply();
 	},
 	unlockAllMemories:function(){
+		var offsets=this._hashOffsetMap();
+		var result=this._unlockRecords(BOTW_QUESTS.MEMORIES,1,offsets);
+		// 保留相册解锁与第 13 张照片修复，照片不计入回忆段数。
 		var names=['IsRepair_MemoryPhoto_013'];
 		for(var i=0;i<=13;i++)
 			names.push('IsGet_MemoryPhoto_'+('000'+i).slice(-3));
-		var result=this._writeHashNames(names,1);
-		var message='已解锁回忆照片记录，写入 '+result.present+' 个状态标记。';
-		if(result.missing)message+='存档中缺少 '+result.missing+' 个对应记录，已跳过。';
-		MarcDialogs.alert(message+'请在游戏中打开希卡之石相册确认。');
+		var photos=this._unlockRecords(names,1,offsets);
+		this._reportUnlock('回忆','段',result,photos);
+	},
+	_reportUnlock:function(label,unit,result,photos){
+		// 仅统计存档中可用的条目，区分已有进度和本次新增。
+		console.info('批量解锁',label,result,photos);
+		var message='已解锁 '+result.present+' '+unit+label+'，本次新增 '+result.changed+' '+unit+'。';
+		if(result.missing)message+='存档缺少 '+result.missing+' '+unit+'记录，已跳过。';
+		if(photos)message+='已解锁 '+photos.present+' 项相册记录。';
+		MarcDialogs.alert(message);
 	},
 
 	_updateBulkButtons:function(){

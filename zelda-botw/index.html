@@ -361,10 +361,11 @@
         <div class="row row-items"><div class="seven columns">神兽地点</div><div class="five row columns text-right"><button onclick="visitLocationGroup('beasts')">访问所有</button><button onclick="clearLocationGroup('beasts')">清除访问</button><button onclick="pinLocationGroup('beasts')">将图钉添加到地图</button><button onclick="removeGroupPins('beasts')">移除图钉</button></div></div>
         <div class="row row-items"><div class="seven columns">其他地点</div><div class="five row columns text-right"><button onclick="visitLocationGroup('other')">访问所有</button><button onclick="clearLocationGroup('other')">清除访问</button><button onclick="pinLocationGroup('other')">将图钉添加到地图</button><button onclick="removeGroupPins('other')">移除图钉</button></div></div>
         <h3 class="border-green">任务与回忆</h3>
-        <p class="home-setting-detail">以下按钮会把冒险日志中的任务标记为已完成；存档中不存在的记录（例如未安装 DLC 或版本不同）会自动跳过。修改前请备份存档。</p>
-        <div class="row row-items"><div class="seven columns">迷你挑战<span class="home-setting-detail">支线任务，包含 DLC 与怪物商人徽章任务。</span></div><div class="five row columns text-right"><button onclick="SavegameEditor.unlockAllQuests('side')">解锁所有迷你挑战</button></div></div>
-        <div class="row row-items"><div class="seven columns">情节挑战<span class="home-setting-detail">本篇主线与 DLC「英杰们的诗篇」；会写入通关状态。</span></div><div class="five row columns text-right"><button onclick="SavegameEditor.unlockAllQuests('main')">解锁所有情节挑战</button></div></div>
-        <div class="row row-items"><div class="seven columns">回忆<span class="home-setting-detail">解锁相册中的全部回忆照片，并写入第 13 段回忆的修复标记。</span></div><div class="five row columns text-right"><button onclick="SavegameEditor.unlockAllMemories()">解锁所有回忆</button></div></div>
+        <p class="home-setting-detail">解锁挑战会将冒险日志中的对应任务标记为已完成。修改前请备份存档。</p>
+        <div class="row row-items"><div class="seven columns">主剧情挑战<span class="home-setting-detail">包含本篇主线和 DLC「英杰们的诗篇」。</span></div><div class="five row columns text-right"><button onclick="SavegameEditor.unlockAllQuests('main')">解锁全部主剧情挑战</button></div></div>
+        <div class="row row-items"><div class="seven columns">神庙挑战<span class="home-setting-detail">仅更新冒险日志，神庙通关进度保持不变。</span></div><div class="five row columns text-right"><button onclick="SavegameEditor.unlockAllQuests('shrine')">解锁全部神庙挑战</button></div></div>
+        <div class="row row-items"><div class="seven columns">迷你挑战<span class="home-setting-detail">包含本篇支线、DLC 和联动任务。</span></div><div class="five row columns text-right"><button onclick="SavegameEditor.unlockAllQuests('side')">解锁全部迷你挑战</button></div></div>
+        <div class="row row-items"><div class="seven columns">回忆<span class="home-setting-detail">解锁本篇和 DLC 回忆及相册照片。</span></div><div class="five row columns text-right"><button onclick="SavegameEditor.unlockAllMemories()">解锁全部回忆</button></div></div>
         <!-- 清除图钉 -->
         <div class="row row-items">
             <div class="seven columns">地图图钉</div>

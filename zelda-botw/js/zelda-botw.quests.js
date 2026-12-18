@@ -1,8 +1,8 @@
 /*
  * 冒险日志状态字段（游戏内部 GameData 名称）。
  * 每项在存档中保存为 CRC32(名称) 对应的 bool 记录；写入 1 表示已完成/已解锁。
- * 列表提取自 v1.6.0 的 Quest/QuestProduct.sbquestpack：
- * 情节挑战 20 项、迷你挑战 90 项，含 DLC「英杰们的诗篇」与联动任务；
+ * 主剧情与迷你挑战列表提取自 v1.6.0 的 Quest/QuestProduct.sbquestpack：
+ * 主剧情挑战 20 项、迷你挑战 90 项，含 DLC「英杰们的诗篇」与联动任务；
  * 每项写入 _Ready、_Activated 与对应的完成标记（_Finish 或 _Finished）。
  * 缺失字段会在写入时自动跳过（例如未安装 DLC 的存档）。
  */
@@ -45,6 +45,32 @@ var BOTW_QUESTS=(function(){
 		"PictureMemory_Ready", "PictureMemory_Activated", "PictureMemory_Finish",
 		"FairyFountain_Ready", "FairyFountain_Activated", "FairyFountain_Finish"
 		],
+
+		// 神庙挑战只控制冒险日志，神庙的发现、传送和通关状态由神庙页管理。
+		// 四项挑战使用 Finished，其余使用 Finish，按存档中的实际名称区分。
+		SHRINE:[
+			'Animal_Forest','BloodyMoonRelief','Cliff_Maze','CursedStatue','DarkWoods',
+			'Desert_Maze','DokuroEye','DontDamageFlower','FirstOhenro','FourJewel',
+			'Gaman','Gerudo_CarryIce','GodTree','GoronCamp','GoronsRock',
+			'HatenoMini_ThreeTree','HatenoMini_WhiteDragon','HigakkareMini_RedDragon',
+			'KnightDoll','MacuseIseki','MagneticFld','MouthofDragon','MtMotelMini_Landscape',
+			'NakedIsland','Relief_Landing','Remains_Fancier','RitoRabitMountain',
+			'RitoSongMystery','Rito_BrosRock','SandStorm','SearchStone','SecretofObject',
+			'SeekerEye','Shadow_Sign','ShieldofKolog','Solitary_Maze','StatueofZora',
+			'StolenBook','SunazarashiRace','Threebros_giant','Thunder_Sword','TwoWheels'
+		].flatMap(function(name){
+			var finished=['Gerudo_CarryIce','HatenoMini_ThreeTree','MtMotelMini_Landscape','RitoSongMystery'];
+			return [name+'_Ready',name+'_Activated',name+(finished.includes(name)?'_Finished':'_Finish')];
+		}),
+
+		// 回忆播放记录独立于照片。大师之剑仅取回忆片段，排除前后剧情。
+		// 依次为照片回忆、四英杰、大师之剑和「英杰们的诗篇」。
+		MEMORIES:[
+			'126_0','127_0','128_0','129_0','130_0','131_0','132_0',
+			'133_0','134_0','135_0','136_0','137_0','138_0',
+			'150_0','151_0','152_0','153_0','109_1',
+			'660_0','661_0','662_0','663_0','664_0'
+		].map(function(id){return 'IsPlayed_Demo'+id;}),
 
 		SIDE:[
 		"100enemy_Ready", "100enemy_Activated", "100enemy_Finish",
